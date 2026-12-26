@@ -144,6 +144,18 @@ export default function ExplorerPage() {
             Bonnes affaires
           </Link>
           <Link
+            href="/scanner"
+            className="rounded-sm border border-ember-500/50 px-2.5 py-1.5 text-ember-400 transition-colors hover:border-ember-400"
+          >
+            📷 Scanner
+          </Link>
+          <Link
+            href="/sets"
+            className="rounded-sm border border-ink-700 px-2.5 py-1.5 text-parchment-100/70 transition-colors hover:border-ember-500/50"
+          >
+            Sets
+          </Link>
+          <Link
             href="/idees"
             className="rounded-sm border border-amber-300/40 px-2.5 py-1.5 text-amber-200 transition-colors hover:border-amber-300"
           >

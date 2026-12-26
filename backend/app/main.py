@@ -8,7 +8,7 @@ from app.config import settings
 from app.database import init_db
 from app.scheduler import start_scheduler
 from app.routers import (
-    listings, settings_router, admin, cards, suivi, collection, recommandations, personnages,
+    listings, settings_router, admin, cards, suivi, collection, recommandations, personnages, catalogue,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -45,6 +45,7 @@ app.include_router(suivi.router)
 app.include_router(collection.router)
 app.include_router(recommandations.router)
 app.include_router(personnages.router)
+app.include_router(catalogue.router)
 
 
 @app.get("/api/health")

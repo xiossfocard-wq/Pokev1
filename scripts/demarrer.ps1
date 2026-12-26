@@ -191,8 +191,16 @@ try {
 
     # --- 6. Frontend -----------------------------------------------------
     Set-Location $Frontend
-    if (-not (Test-Path (Join-Path $Frontend "node_modules"))) {
-        Bleu "-> installation des dépendances web (une seule fois, c'est long)"
+    # Installation au premier lancement, et de nouveau quand package.json a
+    # changé (une mise à jour qui ajoute un paquet, comme l'OCR du scanner) :
+    # sans cela, le site ne compilerait plus après un git pull.
+    $Marqueur = Join-Path $Frontend "node_modules\.package-lock.json"
+    $AInstaller = -not (Test-Path $Marqueur)
+    if (-not $AInstaller) {
+        $AInstaller = (Get-Item (Join-Path $Frontend "package.json")).LastWriteTime -gt (Get-Item $Marqueur).LastWriteTime
+    }
+    if ($AInstaller) {
+        Bleu "-> installation des dépendances web (c'est long la première fois)"
         & npm install --silent
         if ($LASTEXITCODE -ne 0) { Rouge "X npm install a échoué."; exit 1 }
     }
@@ -201,6 +209,8 @@ try {
     Vert "================================================"
     Vert "  Tableau de bord : http://localhost:$PortWeb"
     Vert "  Explorateur     : http://localhost:$PortWeb/explorer"
+    Vert "  Scanner         : http://localhost:$PortWeb/scanner"
+    Vert "  Sets et prix    : http://localhost:$PortWeb/sets"
     Vert "  Ctrl+C pour tout arrêter"
     Vert "================================================"
     Write-Host ""

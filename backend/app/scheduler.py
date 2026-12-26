@@ -45,6 +45,20 @@ def _job_releve_quotidien():
 # simultanes liraient chaque page deux fois et se disputeraient la base.
 _verrou_sources = threading.Lock()
 
+# Ou en est le rafraichissement en cours (ou le dernier) : affiche par le
+# bouton « Mettre a jour les prix », qui sans cela tournerait des dizaines de
+# minutes sans rien dire.
+PROGRESSION = {"etape": None, "faites": 0, "total": 0, "serie": None, "set": None,
+               "debut": None, "fin": None, "erreur": None}
+
+
+def _avancer(**champs):
+    PROGRESSION.update(champs)
+
+
+def _maintenant() -> str:
+    return datetime.utcnow().isoformat()
+
 
 def _job_sources_du_jour():
     """Rafraichit les sources, sauf si un rafraichissement est deja en cours."""
@@ -53,8 +67,66 @@ def _job_sources_du_jour():
         return
     try:
         _rafraichir_sources()
+        _avancer(etape="fini", fin=_maintenant())
+    except Exception as erreur:  # noqa: BLE001
+        _avancer(etape="echec", fin=_maintenant(), erreur=str(erreur)[:200])
+        raise
     finally:
         _verrou_sources.release()
+
+
+def _norm_set(code: str) -> str:
+    return "".join(c for c in (code or "").upper() if c.isalnum())
+
+
+def valeur_opecards_du_set(code: str, series: dict) -> "str | None":
+    """La valeur OPECards d'un set (« OP14 » -> « 756 »), d'apres le libelle
+    de son menu, qui commence par le code (« OP14 - Les Sept de la Mer
+    d'Azur »). None si la source ne le propose pas en francais."""
+    voulu = _norm_set(code)
+    for valeur, libelle in series.items():
+        if _norm_set(str(libelle).split(" - ")[0]) == voulu:
+            return valeur
+    return None
+
+
+def _rafraichir_prix_d_un_set(code: str, valeur: str, libelle: str):
+    from app.collectors.opecards_prices import ClientOPECards
+    from app.services.catalog_prices import appliquer_prix
+
+    _avancer(etape="prix", faites=1, total=1, serie=libelle, set=code,
+             debut=_maintenant(), fin=None, erreur=None)
+    db = SessionLocal()
+    try:
+        prix = ClientOPECards().prix_de_serie(valeur)
+        if prix:
+            appliquer_prix(db, prix)
+        _avancer(etape="fini", fin=_maintenant())
+    except Exception as erreur:  # noqa: BLE001
+        db.rollback()
+        logger.exception("Prix du set %s : echec", code)
+        _avancer(etape="echec", fin=_maintenant(), erreur=str(erreur)[:200])
+    finally:
+        db.close()
+        _verrou_sources.release()
+
+
+def lancer_prix_d_un_set(code: str) -> str:
+    """Recharge les prix d'UN set en arriere-plan : « lance », « deja » (un
+    rafraichissement tourne) ou « inconnu » (la source ne propose pas ce
+    set en francais). Pas de balayage des prix perimes : il ne vaut que sur
+    une lecture complete."""
+    from app.collectors.opecards_prices import ClientOPECards
+
+    series = ClientOPECards().series()
+    valeur = valeur_opecards_du_set(code, series)
+    if valeur is None:
+        return "inconnu"
+    if not _verrou_sources.acquire(blocking=False):
+        return "deja"
+    threading.Thread(target=_rafraichir_prix_d_un_set, args=(code.upper(), valeur, series[valeur]),
+                     name=f"prix-{code}", daemon=True).start()
+    return "lance"
 
 
 def rafraichissement_en_cours() -> bool:
@@ -109,11 +181,16 @@ def _rafraichir_sources():
     )
 
     db = SessionLocal()
+    _avancer(etape="noms", faites=0, total=0, serie=None, set=None,
+             debut=_maintenant(), fin=None, erreur=None)
     try:
         try:
             client = ClientListeFR()
             cartes = []
-            for serie in client.series():
+            series_noms = list(client.series())
+            _avancer(total=len(series_noms))
+            for i, serie in enumerate(series_noms, start=1):
+                _avancer(faites=i, serie=str(serie))
                 try:
                     cartes.extend(client.cartes_de_serie(serie))
                 except Exception as erreur:  # noqa: BLE001
@@ -133,7 +210,10 @@ def _rafraichir_sources():
             prix = []
             series_en_echec = 0
             debut_des_prix = datetime.utcnow()
-            for serie in client.series():
+            series_prix = client.series()
+            _avancer(etape="prix", faites=0, total=len(series_prix))
+            for i, serie in enumerate(series_prix, start=1):
+                _avancer(faites=i, serie=series_prix.get(serie, serie))
                 try:
                     prix.extend(client.prix_de_serie(serie))
                 except Exception as erreur:  # noqa: BLE001

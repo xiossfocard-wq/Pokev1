@@ -228,6 +228,20 @@ export default function DashboardPage() {
               {checking ? "Collecte…" : "Collecter"}
             </button>
             <Link
+              href="/scanner"
+              title="Vise une carte avec la caméra : son code est lu et ses prix s'affichent"
+              className="rounded-md border border-ember-500/50 bg-ember-500/10 px-2.5 py-1.5 text-xs text-ember-400 transition-colors hover:bg-ember-500/20"
+            >
+              📷 Scanner
+            </Link>
+            <Link
+              href="/sets"
+              title="Chaque set One Piece, toutes ses cartes et leur prix ; mise à jour des prix à la demande"
+              className="rounded-md border border-ink-700 px-2.5 py-1.5 text-xs text-parchment-100 transition-colors hover:border-ember-500"
+            >
+              Sets
+            </Link>
+            <Link
               href="/idees"
               title="Des cartes qu'un connaisseur conseillerait : beaux visuels, personnages qui comptent, encore accessibles"
               className="rounded-md border border-amber-300/40 bg-amber-300/5 px-2.5 py-1.5 text-xs text-amber-200 transition-colors hover:border-amber-300"

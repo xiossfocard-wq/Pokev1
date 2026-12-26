@@ -927,3 +927,84 @@ export function fetchLienCardNexus(c: { cardId: number | null; code: string | nu
   if (c.nom) qs.set("texte", c.nom.slice(0, 120));
   return apiFetch(`/api/cards/cardnexus-lien?${qs.toString()}`);
 }
+
+// ---------------------------------------------------------------------------
+// Catalogue par set, scanner, et mise à jour des prix à la demande.
+// ---------------------------------------------------------------------------
+
+export interface ResumeSet {
+  code: string;
+  nom: string | null;
+  cartes: number;
+  chiffrees: number;
+  francaises: number;
+  prix_min: number | null;
+  prix_max: number | null;
+  valeur_totale: number;
+  image_url: string | null;
+  mise_a_jour_possible: boolean;
+}
+
+export interface CarteDeSet extends CatalogCard {
+  version: string;
+}
+
+export interface DetailSet extends ResumeSet {
+  liste: CarteDeSet[];
+}
+
+export function fetchSets(): Promise<ResumeSet[]> {
+  return apiFetch<ResumeSet[]>("/api/sets");
+}
+
+export function fetchSet(code: string): Promise<DetailSet> {
+  return apiFetch<DetailSet>(`/api/sets/${encodeURIComponent(code)}`);
+}
+
+export interface EtatDesPrix {
+  en_cours: boolean;
+  progression: {
+    etape: "noms" | "prix" | "fini" | "echec" | null;
+    faites: number;
+    total: number;
+    serie: string | null;
+    set: string | null;
+    debut: string | null;
+    fin: string | null;
+    erreur: string | null;
+  };
+  prix_mis_a_jour_le: string | null;
+}
+
+export function fetchEtatDesPrix(): Promise<EtatDesPrix> {
+  return apiFetch<EtatDesPrix>("/api/prix/etat");
+}
+
+export function mettreAJourLesPrix(set?: string): Promise<{ lance: boolean; deja_en_cours: boolean }> {
+  return apiFetch(`/api/prix/mettre-a-jour${set ? `?set=${encodeURIComponent(set)}` : ""}`, { method: "POST" });
+}
+
+export interface CandidatScan extends CatalogCard {
+  version: string;
+  rang: number;
+  probable?: boolean;
+}
+
+export interface ResultatScan {
+  code: string | null;
+  codes_lus: string[];
+  candidats: CandidatScan[];
+  lu?: { code: string; nom: string; langue: string; version: string; confiance: string };
+}
+
+export function fetchEtatScanner(): Promise<{ lecture_ia: boolean }> {
+  return apiFetch("/api/scanner/etat");
+}
+
+export function scannerTexte(texte: string): Promise<ResultatScan> {
+  return apiFetch<ResultatScan>("/api/scanner/texte", { method: "POST", body: JSON.stringify({ texte }) });
+}
+
+export function scannerPhoto(image: string): Promise<ResultatScan> {
+  return apiFetch<ResultatScan>("/api/scanner/photo", { method: "POST", body: JSON.stringify({ image }) });
+}
