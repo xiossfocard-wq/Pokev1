@@ -14,7 +14,7 @@ navigateur, « Ajouter à l'écran d'accueil ») :
 | Collection | Valeur totale et évolution, tri, doubles, cartes à vendre, ventes conclues et bénéfice, sauvegarde et import CSV |
 | Séries | Toutes les extensions ; « Ajout rapide » enregistre une carte par appui |
 | Classeurs | Classeur libre (4, 9 ou 12 pochettes) où l'on range et déplace ses cartes, ou classeur d'extension qui se remplit seul et montre les manquantes |
-| Recherche | Recherche par numéro (`199/165`, `PAF 232`) ou par nom ; « Je la cherche » avec un prix maximum |
+| Recherche | Recherche par numéro (`199/165`, `PAF 232`, `EV3.5 199`) ou par nom ; « Je la cherche » avec un prix maximum |
 | Radar | Le tableau des bonnes affaires, inchangé |
 
 **D'où viennent les cartes et les prix.** Le catalogue (noms français, images)
@@ -23,8 +23,8 @@ clé. Le prix affiché est la **tendance Cardmarket, toutes langues
 confondues** : ce n'est pas un prix propre aux cartes françaises. Pour une
 carte gradée ou une 1ère édition, « Valeur imposée » remplace ce prix.
 
-**Premier démarrage.** Le catalogue se télécharge en tâche de fond dès le
-lancement du backend, puis les prix avancent par lots de 300 cartes à chaque
+**Premier démarrage.** Le catalogue (188 extensions, environ 20 000 cartes)
+se télécharge en tâche de fond en moins d'une minute, puis les prix avancent par lots de 300 cartes à chaque
 passage (`CATALOG_PRICE_BATCH`), en commençant par les cartes que tu possèdes
 ou cherches. Ouvrir une extension demande aussi ses prix.
 
@@ -104,7 +104,7 @@ frontend/  Next.js 14 (App Router) + Tailwind
   pour déclencher un cycle manuellement (utile en debug, et pour
   l'hébergement 100% gratuit — voir plus bas).
 
-**Tests** : `backend/tests/` — 257 tests. Lancer avec :
+**Tests** : `backend/tests/` — 259 tests. Lancer avec :
 
 ```bash
 cd backend
@@ -129,6 +129,12 @@ Ils couvrent deux niveaux :
 démarre (`init_db` + rattrapage de colonnes + scheduler), les 18 routes
 répondent, et le frontend compile (`next build`, vérification de types
 comprise, 3 pages générées).
+
+**Vérifié le 26/12/2026** : catalogue réel TCGdex chargé dans un vrai
+Postgres, puis collection, classeurs, ventes, recherche, CSV et code d'accès
+parcourus dans un navigateur au format téléphone et ordinateur. Certaines
+cartes n'ont pas d'image française chez TCGdex (environ 15 %) : l'app affiche
+alors leur nom et leur numéro.
 
 Ce qui reste **non testé en conditions réelles** : tout ce qui touche au
 réseau sortant — collecte eBay et Vinted, Cardmarket, ZebraDex,

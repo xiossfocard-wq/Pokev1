@@ -166,12 +166,37 @@ class CatalogTests(BaseCase):
             ("dracaufeu", ["base1-4", "sv04.5-233"]),
             ("mew", ["sv04.5-010", "sv04.5-232"]),
             ("DRACAUFEU  Éx", ["sv04.5-233"]),
+            ("EV4.5 232", ["sv04.5-232"]),
+            ("ev04,5 mew", ["sv04.5-010", "sv04.5-232"]),
+            ("EV3.5 199", []),
             ("999/999", []),
             ("%", []),
         ):
             with self.subTest(query):
                 found = self.call("GET", "/catalog/search", params={"q": query})
                 self.assertEqual([c["id"] for c in found], expected)
+
+    def test_set_codes_and_promo_numbers_do_not_hide_names(self):
+        """« EX » est le vrai code d'Expedition : « dracaufeu ex » n'y menait qu'a elle."""
+        self.db.get(CatalogSet, "base1").code = "EX"
+        self.db.commit()
+        self.db.get(CatalogCard, "base1-58").local_id = "SWSH285"  # numero de promo
+        self.db.commit()
+        for query, expected in (
+            ("dracaufeu ex", ["sv04.5-233", "base1-4"]),
+            ("ex 58", ["base1-58"]),
+            ("swsh285", ["base1-58"]),
+        ):
+            with self.subTest(query):
+                found = self.call("GET", "/catalog/search", params={"q": query})
+                self.assertEqual([c["id"] for c in found], expected)
+
+    def test_reverse_price_only_when_the_card_exists_in_reverse(self):
+        pricing = {"cardmarket": {"trend": 347.1, "trend-holo": 123.63}}
+        old = tcgdex.parse_card_detail({"variants": {"holo": True, "reverse": False}, "pricing": pricing})
+        recent = tcgdex.parse_card_detail({"variants": {"normal": True, "reverse": True}, "pricing": pricing})
+        self.assertIsNone(old["price_reverse_eur"])
+        self.assertEqual(recent["price_reverse_eur"], 123.63)
 
     def test_second_pass_asks_for_nothing_already_fresh(self):
         self.fake.calls.clear()

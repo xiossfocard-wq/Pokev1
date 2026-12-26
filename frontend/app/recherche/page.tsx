@@ -103,7 +103,7 @@ export default function SearchPage() {
                     Alertes coupées : configure Telegram ou l&apos;email sur le serveur pour être prévenu sans ouvrir l&apos;app.
                   </p>
                 )}
-                <ul className="grid gap-3 md:grid-cols-2">
+                <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {data.entries.map((wish) => (
                     <WishCard key={wish.id} wish={wish} onOpen={() => setOpen(wish.card)} />
                   ))}

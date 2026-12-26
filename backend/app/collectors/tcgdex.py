@@ -124,7 +124,11 @@ def parse_card_detail(raw: dict) -> dict:
         "rarity": raw.get("rarity"),
         "variants": [name for name, exists in variants.items() if exists is True],
         "price_eur": first("trend", "avg30", "avg7", "avg"),
-        "price_reverse_eur": first("trend-holo", "avg30-holo", "avg7-holo", "avg-holo"),
+        # Sur les cartes anciennes, ces champs decrivent une autre version que
+        # la reverse, qui n'existait pas encore.
+        "price_reverse_eur": (
+            first("trend-holo", "avg30-holo", "avg7-holo", "avg-holo") if variants.get("reverse") else None
+        ),
         "price_low_eur": first("low"),
         "avg7_eur": first("avg7"),
         "avg30_eur": first("avg30"),

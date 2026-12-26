@@ -275,7 +275,7 @@ export default function DashboardPage() {
               </div>
             )}
 
-            <div className="grid gap-2 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
               {searchResults.map((l) => (
                 <ListingCard key={`${l.source}-${l.id}`} listing={l} onChanged={handleListingChanged} />
               ))}

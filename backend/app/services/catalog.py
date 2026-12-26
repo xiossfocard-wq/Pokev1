@@ -19,7 +19,7 @@ import threading
 from datetime import datetime, timedelta
 from typing import List, Optional
 
-from sqlalchemy import case, func, nullslast, or_
+from sqlalchemy import and_, case, func, nullslast, or_, true
 from sqlalchemy.orm import Session, joinedload
 
 from app.collectors.tcgdex import DIGITAL_SERIES, TCGdexClient, card_number
@@ -365,10 +365,15 @@ def card_to_dict(card: CatalogCard) -> dict:
 _FRACTION = re.compile(r"\b([a-z]{0,4})0*(\d{1,3})\s*/\s*([a-z]{0,4})0*(\d{1,3})\b", re.IGNORECASE)
 
 
+# Codes de blocs francais, tels qu'ecrits sur les boosters : EV3.5, EB12.5, SL7.5.
+_FRENCH_BLOCK = re.compile(r"\b(ev|eb|sl)\s?0*(\d{1,2})([.,]5)?\b", re.IGNORECASE)
+_BLOCK_IDS = {"ev": "sv{:02d}", "eb": "swsh{}", "sl": "sm{}"}
+
+
 def search_cards(db: Session, query: str, limit: int = SEARCH_LIMIT) -> List[CatalogCard]:
     """
     Recherche dans tout le catalogue. Comprend ce qu'on lit sur une carte :
-    « 199/165 », « PAF 232 », « dracaufeu », « dracaufeu 4/102 ».
+    « 199/165 », « PAF 232 », « EV3.5 199 », « SWSH285 », « dracaufeu 4/102 ».
     """
     base = db.query(CatalogCard).join(CatalogSet).options(joinedload(CatalogCard.set))
 
@@ -383,40 +388,45 @@ def search_cards(db: Session, query: str, limit: int = SEARCH_LIMIT) -> List[Cat
             filters.append(CatalogSet.count_official == int(total))
         query = query[:fraction.start()] + " " + query[fraction.end():]
 
+    block = _FRENCH_BLOCK.search(query)
+    if block:
+        prefix, number, half = block.groups()
+        set_id = _BLOCK_IDS[prefix.lower()].format(int(number)) + (".5" if half else "")
+        filters.append(CatalogSet.id == set_id)
+        query = query[:block.start()] + " " + query[block.end():]
+
     words = [w for w in slugify_name(query).split("-") if w]
     if not words and not filters:
         return []
 
-    by_name = filters + [CatalogCard.name_slug.contains(w) for w in words if not w.isdigit()]
-    by_name += [CatalogCard.number == int(w) for w in words if w.isdigit()]
+    texts = [w for w in words if not w.isdigit()]
+    filters += [CatalogCard.number == int(w) for w in words if w.isdigit()]
+    by_name = and_(*(CatalogCard.name_slug.contains(w) for w in texts)) if texts else true()
 
-    # Un mot peut etre un code d'extension ("PAF") aussi bien qu'un bout de
-    # nom ("mew") : le code n'est retenu que s'il mene a une carte.
-    attempts = []
-    for word in words:
-        if word.isdigit():
-            continue
-        rest = [w for w in words if w != word]
-        attempts.append(
-            filters
-            + [or_(func.lower(CatalogSet.code) == word, func.lower(CatalogSet.code_fr) == word)]
-            + [CatalogCard.name_slug.contains(w) for w in rest if not w.isdigit()]
-            + [CatalogCard.number == int(w) for w in rest if w.isdigit()]
+    # Un mot peut etre un code d'extension ("PAF") aussi bien qu'un bout de nom
+    # ("mew"), et « ex » est les deux : on garde les deux lectures.
+    by_code = [
+        and_(
+            or_(func.lower(CatalogSet.code) == word, func.lower(CatalogSet.code_fr) == word),
+            *(CatalogCard.name_slug.contains(other) for other in texts if other != word),
         )
-    attempts = attempts + [by_name] if len(words) > 1 else [by_name] + attempts
-
-    # Le nom exact d'abord : « mew » avant « mewtwo », meme bien plus cher.
-    name = "-".join(w for w in words if not w.isdigit())
-    order = (
-        case((CatalogCard.name_slug == name, 0), else_=1),
-        nullslast(CatalogCard.price_eur.desc()),
-        nullslast(CatalogSet.release_date.desc()),
+        for word in texts
+    ]
+    # Un numero sans fraction accompagne plutot un code (« MEW 199 ») ; seul,
+    # le texte est plutot un nom. Le nom exact passe toujours en tete : « mew »
+    # avant « mewtwo », meme bien plus cher.
+    has_number = len(texts) < len(words)
+    likely = or_(*by_code) if has_number and by_code else by_name
+    return (
+        base.filter(*filters, or_(by_name, func.lower(CatalogCard.local_id).in_(texts), *by_code))
+        .order_by(
+            case((CatalogCard.name_slug == "-".join(texts), 0), (likely, 1), else_=2),
+            nullslast(CatalogCard.price_eur.desc()),
+            nullslast(CatalogSet.release_date.desc()),
+        )
+        .limit(limit)
+        .all()
     )
-    for conditions in attempts:
-        rows = base.filter(*conditions).order_by(*order).limit(limit).all()
-        if rows:
-            return rows
-    return []
 
 
 def catalog_status(db: Session) -> dict:

@@ -27,7 +27,7 @@ interface ChipGroupProps<T extends string | number> {
 
 function ChipGroup<T extends string | number>({ label, options, selected, onSelect }: ChipGroupProps<T>) {
   return (
-    <div className="flex items-center gap-1.5" role="group" aria-label={label}>
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
       <span className="mr-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-400">
         {label}
       </span>

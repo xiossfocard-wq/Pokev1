@@ -54,7 +54,7 @@ export default function SeriesPage() {
         {groups.map(([bloc, sets]) => (
           <section key={bloc}>
             <h2 className="mb-2 text-sm font-semibold text-ink-400">{bloc}</h2>
-            <ul className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
               {sets.map((set) => <SetRow key={set.id} set={set} />)}
             </ul>
           </section>
