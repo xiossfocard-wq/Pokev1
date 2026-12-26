@@ -1,79 +1,71 @@
-# Pokémon Deal Hunter
+# Berry
 
-Deux outils dans une même app, installable sur téléphone (menu du
-navigateur, « Ajouter à l'écran d'accueil ») :
-
-- **Ta collection** : tes cartes et leur valeur, tes classeurs, les séries à
-  compléter, les cartes que tu cherches, tes ventes.
-- **Le radar** : les bonnes affaires sur Vinted et eBay.
-
-## Collection
+Ta collection de cartes **One Piece**, dans ta poche. L'app s'installe sur
+téléphone (menu du navigateur, « Ajouter à l'écran d'accueil ») et marche
+aussi sur ordinateur.
 
 | Onglet | Ce qu'on y fait |
 |---|---|
-| Collection | Valeur totale et évolution, tri, doubles, cartes à vendre, ventes conclues et bénéfice, sauvegarde et import CSV |
-| Séries | Toutes les extensions ; « Ajout rapide » enregistre une carte par appui |
-| Classeurs | Classeur libre (4, 9 ou 12 pochettes) où l'on range et déplace ses cartes, ou classeur d'extension qui se remplit seul et montre les manquantes |
-| Recherche | Recherche par numéro (`199/165`, `PAF 232`, `EV3.5 199`) ou par nom ; « Je la cherche » avec un prix maximum |
-| Radar | Le tableau des bonnes affaires, inchangé |
+| Collection | Valeur totale et courbe jour par jour, cartes qui montent ou chutent, tri, doubles, cartes à vendre avec annonce prête à coller, ventes et bénéfice, import et sauvegarde CSV |
+| Classeurs | Classeurs automatiques (belles cartes, un personnage, une couleur), extension complète avec les manquantes, ou classeur libre où l'on pose ses cartes. Chaque fiche de carte dit où elle se trouve : classeur, page, case |
+| Recherche | Par code (`OP05-119`), nom, couleur ou version (`luffy manga`, `zoro sp`). « Je la cherche » avec un prix maximum |
+| Extensions | Toutes les extensions, avec l'avancement. « Ajout rapide » enregistre une carte par appui |
+| Radar | Les annonces Vinted comparées au prix du marché, notées sur 100 |
 
-**D'où viennent les cartes et les prix.** Le catalogue (noms français, images)
-et les prix viennent de [TCGdex](https://tcgdex.dev), une API ouverte et sans
-clé. Le prix affiché est la **tendance Cardmarket, toutes langues
-confondues** : ce n'est pas un prix propre aux cartes françaises. Pour une
-carte gradée ou une 1ère édition, « Valeur imposée » remplace ce prix.
+## Importer une collection existante
 
-**Premier démarrage.** Le catalogue (188 extensions, environ 20 000 cartes)
-se télécharge en tâche de fond en moins d'une minute, puis les prix avancent par lots de 300 cartes à chaque
-passage (`CATALOG_PRICE_BATCH`), en commençant par les cartes que tu possèdes
-ou cherches. Ouvrir une extension demande aussi ses prix.
+Collection, puis « Importer un fichier » : un CSV exporté d'une autre
+application. L'app reconnaît les intitulés de colonnes usuels en français et
+en anglais (code, nom, extension, version, état, langue, quantité, prix
+d'achat) et montre ce qu'elle a compris **avant** d'enregistrer : lignes
+reconnues, lignes à vérifier (plusieurs versions possibles) et lignes
+introuvables, à corriger d'un appui. Un fichier Excel doit d'abord être
+enregistré au format CSV.
 
-**Cartes recherchées.** À chaque cycle, le radar cherche une des cartes de ta
-liste sur Vinted et eBay, puis envoie une alerte Telegram ou email (si
-configurés) quand une annonce passe sous ton prix maximum. Une annonce n'est
-retenue que si son titre porte le numéro de la carte.
+## D'où viennent les cartes et les prix
 
-**Protéger ta collection.** Définis `ACCESS_CODE` sur le backend. Sans lui,
-toute personne qui connaît l'adresse du backend peut lire **et modifier** ta
-collection. L'app demande le code une fois par appareil.
+- **Cartes** : la liste officielle de Bandai, en français et en anglais,
+  relevée par le projet ouvert
+  [punk-records](https://github.com/buhbbl/punk-records). Les extensions
+  OP01 à OP08, EB01 et ST01 à ST14 n'existent pas en français : l'app les
+  montre en anglais.
+- **Prix** : les fichiers publics quotidiens de Cardmarket. Le prix affiché
+  est la **tendance, toutes langues occidentales confondues**, pas un prix
+  propre aux cartes françaises. « Valeur imposée » le remplace pour une carte
+  gradée ou dédicacée. Certaines promos n'ont pas de cote.
+- **Images** : celles du site officiel, avec leur mention « SAMPLE ». Le
+  frontend les réduit et les garde en cache (`frontend/app/cartes`).
 
-## Radar
+Tout se met à jour une fois par jour, sans clé. One Piece © Eiichiro Oda /
+Shueisha, Toei Animation, Bandai. Projet personnel, sans lien avec eux.
 
-Surveillance des annonces Vinted et eBay (cartes Pokémon FR), comparées à
-des prix de référence (Cardmarket, via TCGdex), avec un score de "bonne
-affaire" combinant marge estimée, qualité indicative (photos + texte) et
-fiabilité vendeur. Notifications Telegram/email au-dessus d'un seuil
-configurable, dashboard web trié par score/marge/date.
+## Alertes
 
-## ⚠️ À lire avant de lancer : limites légales du scraping
+Par Telegram ou email, si l'un des deux est configuré sur le backend :
 
-Ce projet accède à des données Vinted, Cardmarket et ZebraDex sans API
-officielle (Vinted et ZebraDex n'en proposent pas ; Cardmarket en a une
-mais elle est contractuellement réservée à la gestion de son propre stock —
-voir `backend/app/collectors/cardmarket_prices.py`). Pour ces trois
-sources :
+- **Bonne affaire** : une annonce Vinted dépasse le score choisi dans les
+  réglages, ou une carte recherchée passe sous ton prix maximum.
+- **Ma carte prend de la valeur** : une de tes cartes monte ou chute d'au
+  moins 20 % (réglable) et 5 €.
 
-- **Aucune connexion à un compte** : seules des pages publiques sont lues.
-- **Fréquence volontairement basse** (configurable), avec pause automatique
-  en cas de blocage.
-- **robots.txt vérifié automatiquement avant chaque requête** (voir
-  `app/core/robots_compliance.py`) : si un site l'interdit, la requête est
-  annulée, pas de contournement.
-- **Aucun contournement d'anti-bot** : pas de rotation de proxy, pas de
-  résolution de CAPTCHA. Si un site bloque, le scraper recule et te
-  notifie plutôt que d'insister.
+Une annonce dont le prix paraît trop beau (une manga à 60 €) est signalée
+comme contrefaçon probable et ne déclenche pas d'alerte.
 
-Malgré ces précautions, les CGU de Vinted interdisent probablement
-l'extraction automatisée de données hors de l'interface prévue par le site
-(clause courante chez la plupart des plateformes de ce type) : c'est un
-usage à tes risques, en usage personnel et à faible volume, pas une
-autorisation formelle de leur part. Le risque concret le plus probable est
-un blocage temporaire de ton IP, pas une poursuite — mais sois-en conscient.
-ZebraDex réserve désormais ses prix aux membres connectés (constaté le
-26/12/2026) : l'app ne contourne pas cette restriction et n'en tire donc plus
-de prix. TCGdex a pris le relais pour les prix de référence.
-Cardmarket a rendu son "Price Guide" librement consultable précisément pour
-ce genre d'usage ; ZebraDex n'a pas de politique connue là-dessus.
+## Protéger ta collection
+
+Définis `ACCESS_CODE` sur le backend. Sans lui, toute personne qui connaît
+l'adresse du backend peut lire **et modifier** ta collection. L'app demande le
+code une fois par appareil.
+
+## Limites légales du radar
+
+Vinted ne propose pas d'API : le radar lit des pages publiques, sans
+connexion à un compte, à fréquence volontairement basse, en vérifiant
+`robots.txt` avant chaque requête (`app/core/robots_compliance.py`), et
+recule en cas de blocage au lieu de le contourner. Les CGU de Vinted
+interdisent probablement malgré tout l'extraction automatisée : c'est un
+usage personnel, à faible volume, à tes risques. Le plus probable est un
+blocage temporaire de l'adresse IP du serveur.
 
 ## Architecture
 
@@ -82,92 +74,37 @@ backend/   FastAPI + SQLAlchemy + APScheduler (Python)
 frontend/  Next.js 14 (App Router) + Tailwind
 ```
 
-- **Catalogue et collection** : `app/collectors/tcgdex.py` (client de
-  l'API), `app/services/catalog.py` (extensions, cartes, prix, recherche),
-  `collection.py`, `binders.py`, `wishlist.py` dans le même dossier, et les
-  routes dans `app/routers/collection.py`.
-- **Collecte** : `app/collectors/` — eBay Browse API (officielle, OAuth2),
-  scraper Vinted (respectueux), Cardmarket (page produit ou price guide en
-  masse), ZebraDex (pages série).
-- **Matching carte** : `app/matching/card_matcher.py` — devine le nom de
-  carte à partir du titre de l'annonce (best-effort, voir limites dans le
-  fichier). Rattrapage possible via OCR photo si le titre ne suffit pas.
-- **Scoring** : `app/scoring/` — marge, qualité texte, fiabilité vendeur,
-  score final combiné (poids configurables).
-- **Vision/OCR** : `app/vision/quality_vision.py` — un seul appel à l'API
-  Anthropic (Claude) par annonce fait à la fois l'estimation d'état
-  (centrage/coins/rayures, **indicative, pas un grading pro**) et la
-  lecture du nom/numéro imprimés sur la carte.
-- **Notifications** : `app/notifications/` — Telegram et/ou email.
-- **Orchestration** : `app/pipeline.py` (logique) + `app/scheduler.py`
-  (déclenchement périodique) + endpoint `POST /api/admin/run-check-now`
-  pour déclencher un cycle manuellement (utile en debug, et pour
-  l'hébergement 100% gratuit — voir plus bas).
+- `app/collectors/` : liste des cartes, fichiers Cardmarket, lecture de Vinted.
+- `app/matching/onepiece.py` : retrouve un code et une version dans un texte libre.
+- `app/services/` : catalogue, collection, import, classeurs, recherches,
+  prix des annonces, variations de valeur.
+- `app/scoring/`, `app/vision/` : note des annonces ; l'analyse des photos est
+  facultative (`ANTHROPIC_API_KEY`).
+- `app/pipeline.py`, `app/scheduler.py` : passages du radar et mise à jour
+  quotidienne. `POST /api/admin/run-check-now` lance un passage à la main.
 
-**Tests** : `backend/tests/` — 259 tests. Lancer avec :
-
-```bash
-cd backend
-pip install -r requirements.txt -r requirements-dev.txt --break-system-packages
-python3 -m unittest discover -s tests -v
-```
-
-Ils couvrent deux niveaux :
-
-- **la logique pure** (marge, score, matching, parsing
-  eBay/Vinted/Cardmarket/ZebraDex, robots.txt, filtre de langue,
-  corrections manuelles, vision/OCR avec l'appel API mocké) ;
-- **l'API elle-même** (`tests/test_api_routes.py`) : le serveur démarre
-  pour de vrai, les routes sont montées aux bons chemins, les annonces se
-  sérialisent en JSON, et les codes d'erreur sont ceux annoncés (404 sur
-  annonce inconnue, 400 sur action de correction invalide). La collection
-  (`tests/test_collection.py`) est testée de la même façon, avec un faux
-  TCGdex. Ces modules ont besoin de `httpx` (dans `requirements-dev.txt`) ;
-  sans lui ils sont sautés et le reste de la suite tourne quand même.
-
-**Vérifié à la main le 02/09/2026**, en plus de la suite : le backend
-démarre (`init_db` + rattrapage de colonnes + scheduler), les 18 routes
-répondent, et le frontend compile (`next build`, vérification de types
-comprise, 3 pages générées).
-
-**Vérifié le 26/12/2026** : catalogue réel TCGdex chargé dans un vrai
-Postgres, puis collection, classeurs, ventes, recherche, CSV et code d'accès
-parcourus dans un navigateur au format téléphone et ordinateur. Certaines
-cartes n'ont pas d'image française chez TCGdex (environ 15 %) : l'app affiche
-alors leur nom et leur numéro.
-
-Ce qui reste **non testé en conditions réelles** : tout ce qui touche au
-réseau sortant — collecte eBay et Vinted, Cardmarket, ZebraDex,
-notifications — et le déclenchement périodique du scheduler. Ces
-chemins-là ne peuvent être validés que sur ton installation, avec de
-vraies clés : je reste disponible pour déboguer à partir des erreurs que
-tu me copieras-colleras.
+**Passage de Pokémon à One Piece.** Au premier démarrage, les annonces
+Pokémon déjà en base sont masquées, et aucune table n'est supprimée. Si
+`VINTED_SEARCH_TEXT` est défini chez l'hébergeur, remplace sa valeur par
+`carte one piece` ou retire-le.
 
 ## Lancer en local
-
-### Backend
 
 ```bash
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # puis remplir au moins EBAY_CLIENT_ID/SECRET si tu veux du eBay réel
-uvicorn app.main:app --reload
+pip install -r requirements.txt -r requirements-dev.txt
+cp .env.example .env
+uvicorn app.main:app --reload            # http://localhost:8000/api/health
+python -m unittest discover -s tests     # tests, sans réseau
 ```
-
-Par défaut `DATABASE_URL=sqlite:///./dev.db` (rien à installer). L'API
-répond sur http://localhost:8000 — vérifier avec `curl http://localhost:8000/api/health`.
-
-### Frontend
 
 ```bash
 cd frontend
 npm install
-cp .env.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000 par défaut
-npm run dev
+cp .env.example .env.local
+npm run dev                              # http://localhost:3000
 ```
-
-Dashboard sur http://localhost:3000.
 
 ## Déploiement (100% gratuit possible)
 
@@ -179,67 +116,27 @@ Dashboard sur http://localhost:3000.
 | Code | **GitHub** | Gratuit, connecte Vercel et Render en déploiement continu |
 | Notifications | **Telegram** (bot gratuit) | — |
 
-### 1. Pousser le code sur GitHub
-
-Le dépôt git est déjà initialisé en local avec un premier commit. Il ne reste qu'à créer le repo distant et pousser :
-
-```bash
-# Crée d'abord un repo vide sur https://github.com/new (sans README ni .gitignore, ils existent déjà)
-git remote add origin https://github.com/<ton-compte>/pokemon-deal-hunter.git
-git branch -M main
-git push -u origin main
-```
-
-### 2. Base de données — Neon
+### 1. Base de données — Neon
 
 1. Créer un compte sur https://neon.tech (gratuit, pas de carte bancaire).
 2. Créer un projet → copier la "Connection string" (commence par `postgresql://`).
 3. La transformer en `postgresql+psycopg2://...` (même chaîne, juste le driver précisé) → c'est la valeur de `DATABASE_URL`.
 
-### 3. Backend — Render
+### 2. Backend — Render
 
 1. https://render.com → New → Blueprint → sélectionner ton repo GitHub (le fichier `render.yaml` à la racine est détecté automatiquement).
-2. Renseigner les variables marquées `sync: false` dans le dashboard Render : `DATABASE_URL` (Neon), `EBAY_CLIENT_ID`/`EBAY_CLIENT_SECRET`, `ACCESS_CODE` (un code de ton choix, qui protège ta collection), et les autres clés optionnelles quand tu les auras.
+2. Renseigner les variables marquées `sync: false` dans le dashboard Render : `DATABASE_URL` (Neon), `ACCESS_CODE` (un code de ton choix, qui protège ta collection), et les autres clés optionnelles quand tu les auras.
 3. Noter l'URL du service déployé (ex `https://pokemon-deal-hunter-backend.onrender.com`).
 
 **Limite du plan gratuit** : le service s'endort après 15 min sans requête. Deux options :
 - **Accepter la mise en veille** : configurer le secret GitHub `BACKEND_URL` (Settings → Secrets and variables → Actions) avec l'URL Render, le workflow `.github/workflows/trigger-check.yml` réveille le backend et lance un cycle de vérification toutes les 20 min, gratuitement, via GitHub Actions.
 - **Payer ~7$/mois** (plan Starter Render) pour un backend toujours actif si tu préfères la simplicité.
 
-### 4. Frontend — Vercel
+### 3. Frontend — Vercel
 
 1. https://vercel.com → New Project → importer le repo GitHub → Root Directory : `frontend`.
 2. Ajouter la variable d'environnement `NEXT_PUBLIC_API_URL` = URL Render du backend.
 3. Déployer. Chaque push sur `main` redéploie automatiquement.
-
-## Outils/comptes gratuits nécessaires ou utiles
-
-| Outil | Usage | Gratuit ? |
-|---|---|---|
-| [GitHub](https://github.com) | Héberger le code | Oui, illimité pour un compte perso |
-| [Vercel](https://vercel.com) | Héberger le frontend | Oui (plan Hobby) |
-| [Render](https://render.com) | Héberger le backend | Oui (plan Free, avec mise en veille — voir plus haut) |
-| [Neon](https://neon.tech) | Base de données Postgres | Oui, en continu (0,5 Go / 100h calcul/mois) |
-| [eBay Developer Program](https://developer.ebay.com) | Clé Browse API | Oui, compte gratuit |
-| Telegram (@BotFather) | Bot de notification | Oui |
-| [Anthropic Console](https://console.anthropic.com) | Analyse qualité photo + OCR | Payant à l'usage (quelques centimes/annonce analysée) — le reste de l'app fonctionne sans |
-| [UptimeRobot](https://uptimerobot.com) | Alternative à GitHub Actions pour réveiller le backend Render | Oui (50 moniteurs, intervalle 5 min) |
-| [cron-job.org](https://cron-job.org) | Autre alternative de cron externe, sans code | Oui |
-| Docker Desktop / Python 3.11+ / Node.js 20+ / Git | Dev local | Oui, tout open-source |
-| [DBeaver](https://dbeaver.io) | Inspecter la base Postgres/SQLite visuellement | Oui (édition communautaire) |
-| [Postman](https://www.postman.com) ou juste `curl` | Tester les routes de l'API à la main | Oui |
-
-**Rien dans cette liste ne coûte quelque chose pour démarrer**, à l'exception de l'API Anthropic (vision/OCR) qui est payante à l'usage — mais optionnelle : sans elle, le score de qualité se base uniquement sur l'analyse du texte de l'annonce.
-
-## Ce qui reste à faire de ton côté
-
-1. Créer les comptes ci-dessus et récupérer les clés (eBay obligatoire pour avoir des annonces eBay réelles ; le reste est optionnel).
-2. Lancer en local, vérifier que `/api/health` répond et que le dashboard affiche (même vide au début).
-3. Configurer eBay puis relancer un cycle via le bouton "Vérifier maintenant" du dashboard (ou `POST /api/admin/run-check-now`) et vérifier que des annonces apparaissent.
-4. Si le scraper Vinted ne remonte rien : c'est probablement que la structure de page a changé depuis la vérification faite pendant le développement (voir les commentaires dans `vinted_scraper.py`) — copie-colle-moi un extrait du HTML obtenu et j'ajuste le parsing.
-5. Déployer selon la section ci-dessus.
-
-Je reste disponible pour déboguer à partir de tes retours (logs, erreurs, captures d'écran).
 
 ## Sécurité des dépendances (frontend)
 
@@ -263,7 +160,7 @@ faite d'office. Voici de quoi décider, sans enjoliver :
   pages qui lisent une API.
 - **Sauf celles sur l'optimiseur d'images, qui elles s'appliquent** :
   `components/ListingCard.tsx` utilise `next/image`, et `next.config.js`
-  déclare des `remotePatterns` pour les CDN Vinted et eBay. Les alertes
+  déclare des `remotePatterns` pour les CDN Vinted. Les alertes
   visant l'Image Optimizer (déni de service, cache disque non borné) sont
   donc dans le périmètre réel du projet.
 - **Ce qui les atténue** : ces trois-là visent les déploiements

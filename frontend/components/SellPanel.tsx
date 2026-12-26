@@ -9,7 +9,7 @@ import { Button, ErrorNote, Field, inputClass, Select } from "./ui";
 import { toast } from "./Toaster";
 
 const SPEEDS = { rapide: "Partir vite", marche: "Prix du marché", patient: "Prendre son temps" };
-const PLATFORMS = ["Vinted", "eBay", "Cardmarket", "Main propre", "Autre"].map((p) => ({ value: p, label: p }));
+const PLATFORMS = ["Vinted", "Cardmarket", "Main propre", "Autre"].map((p) => ({ value: p, label: p }));
 
 async function copy(text: string, label: string) {
   try {
@@ -62,7 +62,7 @@ export default function SellPanel({
   }
 
   return (
-    <div className="space-y-4 rounded-lg border border-ink-700 bg-ink-800/50 p-3">
+    <div className="space-y-4 rounded-lg border border-line bg-card p-3">
       {error && <ErrorNote>{error}</ErrorNote>}
 
       {kit && kit.prices.length > 0 && (
@@ -74,26 +74,26 @@ export default function SellPanel({
               aria-pressed={priceValue === p.price_eur}
               onClick={() => setPrice(String(p.price_eur).replace(".", ","))}
               className={`rounded-md border px-2 py-2 text-center transition-colors ${
-                priceValue === p.price_eur ? "border-ember-500 bg-ember-500/15" : "border-ink-600"
+                priceValue === p.price_eur ? "border-sea bg-sunk" : "border-line-strong"
               }`}
             >
-              <span className="tabular block font-semibold text-parchment-100">{eur(p.price_eur)}</span>
-              <span className="block text-[11px] leading-tight text-ink-400">{SPEEDS[p.speed]}</span>
+              <span className="tabular block font-semibold text-ink">{eur(p.price_eur)}</span>
+              <span className="block text-[11px] leading-tight text-ink-soft">{SPEEDS[p.speed]}</span>
             </button>
           ))}
         </div>
       )}
       {kit && kit.prices.length === 0 && (
-        <p className="text-xs text-ink-400">Pas de prix de marché pour cette carte : fixe le tien.</p>
+        <p className="text-xs text-ink-soft">Pas de prix de marché pour cette carte : fixe le tien.</p>
       )}
 
       <Field label={sold ? "Vendue (€ l'unité)" : "Ton prix (€)"}>
         <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} className={inputClass} />
       </Field>
       {typeof priceValue === "number" && paid !== null && (
-        <p className="text-sm text-ink-400">
+        <p className="text-sm text-ink-soft">
           Payée {eur(paid)}, soit{" "}
-          <span className={priceValue >= paid ? "text-moss-400" : "text-rust-400"}>
+          <span className={priceValue >= paid ? "text-good" : "text-bad"}>
             {priceValue >= paid ? "+" : ""}
             {eur(priceValue - paid)}
           </span>{" "}
@@ -143,8 +143,8 @@ export default function SellPanel({
         <>
           {kit && (
             <div className="space-y-2">
-              <p className="select-all rounded-md bg-ink-900 p-2.5 text-sm text-parchment-100">{kit.title}</p>
-              <p className="max-h-36 select-all overflow-y-auto whitespace-pre-line rounded-md bg-ink-900 p-2.5 text-xs leading-relaxed text-ink-400">
+              <p className="select-all rounded-md bg-card p-2.5 text-sm text-ink">{kit.title}</p>
+              <p className="max-h-36 select-all overflow-y-auto whitespace-pre-line rounded-md bg-card p-2.5 text-xs leading-relaxed text-ink-soft">
                 {kit.description}
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -155,7 +155,7 @@ export default function SellPanel({
                 href="https://www.vinted.fr/items/new"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block py-1 text-center text-sm text-ember-400 underline-offset-4 hover:underline"
+                className="block py-1 text-center text-sm text-sea underline-offset-4 hover:underline"
               >
                 Créer l&apos;annonce sur Vinted
               </a>

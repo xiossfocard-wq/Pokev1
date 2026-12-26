@@ -6,7 +6,7 @@
 export default function ListingSkeleton() {
   return (
     <div
-      className="flex gap-3 rounded-lg border border-ink-700 bg-ink-800/50 p-3"
+      className="flex gap-3 rounded-lg border border-line-strong bg-card p-3"
       aria-hidden="true"
     >
       <div className="skeleton h-24 w-[68px] shrink-0" />

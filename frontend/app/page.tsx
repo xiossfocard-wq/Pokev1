@@ -4,33 +4,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   fetchListings,
-  fetchPriceIndexStatus,
+  fetchCatalogStatus,
   fetchSettings,
   searchListings,
   triggerCheckNow,
   type Listing,
-  type PriceIndexStatus,
+  type CatalogStatus,
   type SortField,
   type SortOrder,
 } from "@/lib/api";
-import ListingColumn from "@/components/ListingColumn";
+import Icon from "@/components/Icon";
+import ListingList from "@/components/ListingList";
+import PageHeader from "@/components/PageHeader";
 import ListingCard from "@/components/ListingCard";
 import StatStrip from "@/components/StatStrip";
+import { Button, ErrorNote, SearchInput } from "@/components/ui";
 import FilterChips, { applyFilters, DEFAULT_FILTERS, type Filters } from "@/components/FilterChips";
 
 const REFRESH_INTERVAL_MS = 60_000;
 const DEFAULT_DEAL_THRESHOLD = 70;
 
 export default function DashboardPage() {
-  const [vinted, setVinted] = useState<Listing[]>([]);
-  const [ebay, setEbay] = useState<Listing[]>([]);
+  const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortField>("deal_score");
   const [order, setOrder] = useState<SortOrder>("desc");
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
-  const [mobileTab, setMobileTab] = useState<"vinted" | "ebay">("vinted");
-  const [indexStatus, setIndexStatus] = useState<PriceIndexStatus | null>(null);
+  const [catalog, setCatalog] = useState<CatalogStatus | null>(null);
   const [dealThreshold, setDealThreshold] = useState(DEFAULT_DEAL_THRESHOLD);
   const [checking, setChecking] = useState(false);
 
@@ -61,12 +62,7 @@ export default function DashboardPage() {
       if (!silent) setLoading(true);
       setError(null);
       try {
-        const [v, e] = await Promise.all([
-          fetchListings({ source: "vinted", sortBy, order }),
-          fetchListings({ source: "ebay", sortBy, order }),
-        ]);
-        setVinted(v);
-        setEbay(e);
+        setListings(await fetchListings({ sortBy, order }));
       } catch {
         setError(
           "Impossible de joindre le backend. S'il vient de se réveiller (hébergement gratuit), réessaie dans une minute."
@@ -79,7 +75,7 @@ export default function DashboardPage() {
   );
 
   const loadMeta = useCallback(() => {
-    fetchPriceIndexStatus().then(setIndexStatus).catch(() => {});
+    fetchCatalogStatus().then(setCatalog).catch(() => {});
     fetchSettings()
       .then((s) => setDealThreshold(s.deal_score_threshold))
       .catch(() => {});
@@ -134,7 +130,7 @@ export default function DashboardPage() {
     }
   }
 
-  // Lien « Chercher sur Vinted et eBay » d'une fiche carte : /?q=… lance la
+  // Lien « Chercher sur Vinted » d'une fiche carte : /?q=… lance la
   // recherche à l'arrivée. L'adresse est nettoyée ensuite, pour qu'un simple
   // rechargement ne relance pas plusieurs minutes de collecte.
   useEffect(() => {
@@ -160,187 +156,104 @@ export default function DashboardPage() {
       updated.manual_status === "hidden"
         ? list.filter((l) => l.id !== updated.id)
         : list.map((l) => (l.id === updated.id ? updated : l));
-    setVinted(replace);
-    setEbay(replace);
+    setListings(replace);
     setSearchResults(replace);
   }, []);
 
-  const all = useMemo(() => [...vinted, ...ebay], [vinted, ebay]);
-  const vintedShown = useMemo(() => applyFilters(vinted, filters), [vinted, filters]);
-  const ebayShown = useMemo(() => applyFilters(ebay, filters), [ebay, filters]);
-  const showVinted = filters.source !== "ebay";
-  const showEbay = filters.source !== "vinted";
+  const shown = useMemo(() => applyFilters(listings, filters), [listings, filters]);
 
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-ink-800 bg-ink-950/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
-          <Link href="/" className="shrink-0">
-            <span className="font-display text-lg leading-none text-parchment-100">Pokéradar</span>
-            <span className="ml-1.5 hidden font-mono text-[10px] uppercase tracking-[0.14em] text-ink-400 sm:inline">
-              à pépites
-            </span>
-          </Link>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              runSearch(searchInput);
-            }}
-            className="order-last flex w-full min-w-0 gap-1.5 sm:order-none sm:w-auto sm:flex-1"
-          >
-            <input
-              type="search"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Chercher une carte : Pikachu, Dracaufeu ex, PAF 232…"
-              aria-label="Chercher une carte sur Vinted et eBay"
-              className="min-w-0 flex-1 rounded-md border border-ink-700 bg-ink-800/80 px-3 py-2 text-base text-parchment-100 placeholder:text-ink-400 focus:border-ember-500 sm:py-1.5 sm:text-sm focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={searching || searchInput.trim().length < 2}
-              className="shrink-0 rounded-md border border-ember-500/50 bg-ember-500/10 px-3 py-1.5 text-sm font-medium text-ember-400 transition-colors hover:bg-ember-500/20 disabled:opacity-40"
-            >
-              {searching ? "…" : "Chercher"}
-            </button>
-          </form>
-
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            <button
-              onClick={handleCheckNow}
-              disabled={checking}
-              title="Lancer un cycle de collecte Vinted + eBay maintenant"
-              className="hidden rounded-md border border-ink-700 px-2.5 py-1.5 text-xs text-parchment-100 transition-colors hover:border-ember-500 disabled:opacity-50 md:block"
-            >
-              {checking ? "Collecte…" : "Collecter"}
-            </button>
+      <PageHeader
+        title="Radar"
+        actions={
+          <>
+            <Button onClick={handleCheckNow} disabled={checking} title="Chercher de nouvelles annonces sur Vinted maintenant">
+              {checking ? "En chasse…" : "Lancer"}
+            </Button>
             <Link
               href="/settings"
-              className="rounded-md border border-ink-700 px-2.5 py-1.5 text-xs text-parchment-100 transition-colors hover:border-ember-500"
+              aria-label="Réglages du radar"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-soft hover:text-ink"
             >
-              Réglages
+              <Icon name="settings" />
             </Link>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            runSearch(searchInput);
+          }}
+          className="flex gap-2"
+        >
+          <SearchInput
+            value={searchInput}
+            onChange={setSearchInput}
+            placeholder="Chercher sur Vinted : OP05-119…"
+            label="Chercher une carte sur Vinted"
+          />
+          <Button type="submit" tone="primary" disabled={searching || searchInput.trim().length < 2}>
+            Chercher
+          </Button>
+        </form>
+      </PageHeader>
 
-      <main className="mx-auto max-w-6xl px-4 pb-16 pt-4">
-        {error && (
-          <div className="mb-4 rounded-md border border-rust-500/40 bg-rust-500/10 px-3 py-2 text-xs text-rust-400">
-            {error}
-          </div>
-        )}
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-5">
+        {error && <ErrorNote>{error}</ErrorNote>}
 
         {searchQuery ? (
-          <section className="mb-8">
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-display text-xl text-parchment-100">
-                Résultats pour « {searchQuery} »
-                <span className="tabular ml-2 font-mono text-xs font-normal text-ink-400">
-                  {searchResults.length}
-                </span>
-              </h2>
-              <button
-                type="button"
-                onClick={clearSearch}
-                className="rounded-md border border-ink-700 px-2.5 py-1 text-xs text-ink-400 transition-colors hover:border-ink-600 hover:text-parchment-100"
-              >
-                Retour au radar
-              </button>
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg text-ink">« {searchQuery} »</h2>
+              <Button onClick={clearSearch}>Retour au radar</Button>
             </div>
 
-            {searchError && (
-              <div className="mb-3 rounded-md border border-rust-500/40 bg-rust-500/10 px-3 py-2 text-xs text-rust-400">
-                {searchError}
-              </div>
-            )}
+            {searchError && <ErrorNote>{searchError}</ErrorNote>}
 
             {searching && (
-              <div className="rounded-lg border border-dashed border-ink-700 px-4 py-8 text-center">
-                <p className="text-sm text-parchment-100">Recherche en direct sur Vinted et eBay</p>
-                <p className="mt-1 text-xs text-ink-400">
+              <div role="status" className="rounded-lg border border-dashed border-line-strong px-4 py-10 text-center">
+                <p className="font-bold text-ink">Recherche en direct sur Vinted</p>
+                <p className="mt-1 text-sm text-ink-soft">
                   Compte 1 à 6 minutes la première fois. Tu peux laisser la page ouverte.
                 </p>
-                {searchProgress && (
-                  <p className="mt-2 font-mono text-[11px] text-ember-400">{searchProgress}</p>
-                )}
+                {searchProgress && <p className="mt-2 text-sm text-sea">{searchProgress}</p>}
               </div>
             )}
 
             {!searching && !searchError && searchResults.length === 0 && (
-              <div className="rounded-lg border border-dashed border-ink-700 px-4 py-8 text-center">
-                <p className="text-sm text-parchment-100">Aucune annonce trouvée pour ce terme.</p>
-                <p className="mt-1 text-xs text-ink-400">Essaie un nom légèrement différent, ou reviens plus tard.</p>
+              <div className="rounded-lg border border-dashed border-line-strong px-4 py-10 text-center">
+                <p className="font-bold text-ink">Aucune annonce trouvée.</p>
+                <p className="mt-1 text-sm text-ink-soft">Essaie le code de la carte, ou reviens plus tard.</p>
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-2 md:grid-cols-2">
               {searchResults.map((l) => (
-                <ListingCard key={`${l.source}-${l.id}`} listing={l} onChanged={handleListingChanged} />
+                <ListingCard key={l.id} listing={l} onChanged={handleListingChanged} />
               ))}
             </div>
           </section>
         ) : (
           <>
-            <StatStrip listings={all} indexStatus={indexStatus} dealThreshold={dealThreshold} loading={loading} />
-
-            <div className="mt-4 mb-4">
-              <FilterChips value={filters} onChange={setFilters} />
-            </div>
-
-            <div className="mb-3 flex gap-1 md:hidden">
-              {(["vinted", "ebay"] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  aria-pressed={mobileTab === tab}
-                  onClick={() => setMobileTab(tab)}
-                  className={`flex-1 rounded-md py-1.5 text-xs font-medium capitalize transition-colors ${
-                    mobileTab === tab ? "bg-ember-500/20 text-ember-400" : "bg-ink-800 text-ink-400"
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-col gap-6 md:flex-row">
-              {showVinted && (
-                <div className={mobileTab === "vinted" || !showEbay ? "block min-w-0 flex-1" : "hidden min-w-0 flex-1 md:block"}>
-                  <ListingColumn
-                    source="vinted"
-                    listings={vintedShown}
-                    total={vinted.length}
-                    loading={loading}
-                    sortBy={sortBy}
-                    order={order}
-                    onSortChange={(f, o) => { setSortBy(f); setOrder(o); }}
-                    onListingChanged={handleListingChanged}
-                  />
-                </div>
-              )}
-              {showEbay && (
-                <div className={mobileTab === "ebay" || !showVinted ? "block min-w-0 flex-1" : "hidden min-w-0 flex-1 md:block"}>
-                  <ListingColumn
-                    source="ebay"
-                    listings={ebayShown}
-                    total={ebay.length}
-                    loading={loading}
-                    sortBy={sortBy}
-                    order={order}
-                    onSortChange={(f, o) => { setSortBy(f); setOrder(o); }}
-                    onListingChanged={handleListingChanged}
-                  />
-                </div>
-              )}
-            </div>
+            <StatStrip listings={listings} catalog={catalog} dealThreshold={dealThreshold} loading={loading} />
+            <FilterChips value={filters} onChange={setFilters} />
+            <ListingList
+              listings={shown}
+              total={listings.length}
+              loading={loading}
+              sortBy={sortBy}
+              order={order}
+              onSortChange={(f, o) => { setSortBy(f); setOrder(o); }}
+              onListingChanged={handleListingChanged}
+            />
           </>
         )}
 
-        <footer className="mt-12 space-y-1 border-t border-ink-800 pt-4 text-center text-[11px] text-ink-400">
-          <p>Scores de qualité = estimations automatiques, pas un grading professionnel.</p>
-          <p>Prix de référence : tendance Cardmarket, toutes langues. Vérifie toujours l&apos;annonce et les photos avant d&apos;acheter.</p>
+        <footer className="border-t border-line-strong pt-4 text-[13px] leading-relaxed text-ink-soft">
+          Prix de référence : tendance Cardmarket, toutes langues occidentales. Les scores de qualité sont des
+          estimations automatiques : regarde toujours l&apos;annonce et ses photos avant d&apos;acheter.
         </footer>
       </main>
     </>

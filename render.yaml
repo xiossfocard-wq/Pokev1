@@ -4,6 +4,8 @@
 # limites (mise en veille après 15 min d'inactivité) et comment vivre avec.
 services:
   - type: web
+    # Nom d'origine conservé : le changer créerait un second service à une
+    # nouvelle adresse, et le frontend ne trouverait plus le backend.
     name: pokemon-deal-hunter-backend
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
@@ -14,10 +16,6 @@ services:
         sync: false   # coller ici la connection string Neon (voir README)
       - key: ACCESS_CODE
         sync: false   # code de ton choix : protège ta collection (voir README)
-      - key: EBAY_CLIENT_ID
-        sync: false
-      - key: EBAY_CLIENT_SECRET
-        sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: TELEGRAM_BOT_TOKEN

@@ -17,17 +17,17 @@ const FIELDS: { value: SortField; label: string }[] = [
 
 export default function SortBar({ sortBy, order, onChange }: SortBarProps) {
   return (
-    <div className="flex items-center gap-1 text-xs">
+    <div className="flex items-center gap-1 text-sm">
       {FIELDS.map((f) => {
         const active = f.value === sortBy;
         return (
           <button
             key={f.value}
             onClick={() => onChange(f.value, active && order === "desc" ? "asc" : "desc")}
-            className={`rounded-sm px-2 py-1 font-mono transition-colors ${
+            className={`min-h-9 rounded-md px-2.5 transition-colors ${
               active
-                ? "bg-ember-500/20 text-ember-400"
-                : "text-ink-400 hover:text-parchment-100"
+                ? "bg-sunk font-bold text-ink"
+                : "text-ink-soft hover:text-ink"
             }`}
           >
             {f.label}

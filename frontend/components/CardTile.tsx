@@ -1,30 +1,29 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import type { Card } from "@/lib/collection";
+import { cardRef, imageUrl, VERSION_LABELS, type Card } from "@/lib/collection";
 
-/** Image d'une carte ; son nom et son numéro si l'image manque. */
+/** Image d'une carte ; son nom et son code si l'image manque. */
 export function CardImage({ card, large = false }: { card: Card; large?: boolean }) {
   const [broken, setBroken] = useState(false);
   if (!card.image || broken) {
     return (
-      <div className="flex aspect-[63/88] w-full flex-col items-center justify-center gap-1 rounded-[5%] bg-ink-700 p-2 text-center">
-        <span className="line-clamp-3 text-xs font-medium text-parchment-100">{card.name}</span>
-        <span className="font-mono text-[11px] text-ink-400">{card.local_id}</span>
-      </div>
+      <span className="flex aspect-[63/88] w-full flex-col items-center justify-center gap-1 rounded-[5%] border border-line-strong bg-sunk p-2 text-center">
+        <span className="line-clamp-3 text-xs font-bold text-ink">{card.name}</span>
+        <span className="text-[11px] text-ink-soft">{card.code}</span>
+      </span>
     );
   }
   return (
-    // Images servies déjà dimensionnées en WebP par le CDN de TCGdex :
-    // les repasser dans l'optimiseur de Next n'apporterait rien.
+    // Déjà réduite par app/cartes : l'optimiseur de Next n'apporterait rien.
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={`${card.image}/${large ? "high" : "low"}.webp`}
-      alt={`${card.name}, ${card.set.name} ${card.local_id}`}
+      src={imageUrl(card.image, large)}
+      alt={`${card.name}, ${cardRef(card)}`}
       loading={large ? "eager" : "lazy"}
       decoding="async"
       onError={() => setBroken(true)}
-      className="block aspect-[63/88] w-full rounded-[5%] bg-ink-800 object-cover"
+      className="block aspect-[63/88] w-full rounded-[5%] bg-sunk object-cover"
     />
   );
 }
@@ -45,25 +44,27 @@ export default function CardTile({
   corner?: ReactNode;
   caption?: ReactNode;
 }) {
+  const version = VERSION_LABELS[card.version];
   return (
     <button type="button" onClick={onClick} className="group block w-full min-w-0 text-left">
       <span className="relative block transition-transform duration-150 group-hover:-translate-y-0.5 group-active:scale-[0.97]">
-        <span className={`block transition ${dimmed ? "opacity-35 grayscale" : ""}`}>
+        <span className={`block rounded-[5%] shadow-[0_3px_8px_-3px_rgba(42,26,13,.6)] transition ${dimmed ? "opacity-40 grayscale" : ""}`}>
           <CardImage card={card} />
         </span>
-        {corner && <span className="absolute left-1 top-1">{corner}</span>}
+        {corner && <span className="absolute -left-1 -top-1">{corner}</span>}
         {price && (
-          <span className="tabular absolute bottom-1 right-1 rounded-md bg-ink-950/85 px-1.5 py-0.5 text-xs font-semibold text-parchment-100">
+          <span className="tabular absolute bottom-1 right-1 rounded-sm border border-line-strong bg-sail px-1.5 py-px text-[13px] font-bold leading-tight text-ink">
             {price}
           </span>
         )}
       </span>
-      <span className="mt-1 block truncate text-xs text-parchment-100">{card.name}</span>
-      <span className="block truncate text-[11px] text-ink-400">
+      <span className="mt-1.5 block truncate text-[13px] font-medium leading-tight text-ink">{card.name}</span>
+      <span className="block truncate text-xs text-ink-soft">
         {caption ?? (
-          <span className="font-mono">
-            {card.set.code ?? card.set.name} {card.local_id}
-          </span>
+          <>
+            {card.code}
+            {version && <span className="font-bold text-bad"> {version}</span>}
+          </>
         )}
       </span>
     </button>
@@ -72,7 +73,7 @@ export default function CardTile({
 
 export function CountBadge({ children }: { children: ReactNode }) {
   return (
-    <span className="tabular flex h-6 min-w-6 items-center justify-center rounded-full bg-moss-500 px-1.5 text-xs font-bold text-ink-950 shadow">
+    <span className="tabular flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-sail bg-good px-1 text-xs font-bold text-sail shadow">
       {children}
     </span>
   );

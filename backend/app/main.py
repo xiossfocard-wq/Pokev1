@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.config import settings
 from app.database import init_db
@@ -30,6 +31,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Berry API — collection One Piece", lifespan=lifespan)
 
+# Une collection de 5 000 cartes pese plusieurs megaoctets en JSON, dix fois
+# moins une fois compressee : indispensable en 4G.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # à restreindre à l'URL du frontend en production

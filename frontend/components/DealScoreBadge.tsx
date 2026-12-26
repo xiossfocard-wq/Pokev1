@@ -4,16 +4,16 @@ interface DealScoreBadgeProps {
 }
 
 function scoreColor(score: number): string {
-  if (score >= 75) return "#5FBE8D"; // moss-400
-  if (score >= 50) return "#F0A94E"; // ember-400
-  return "#E5646A"; // rust-400
+  if (score >= 75) return "#23633A";
+  if (score >= 50) return "#8A5B0E"; // or foncé, lisible sur le papier
+  return "#97261E";
 }
 
 export default function DealScoreBadge({ score, size = 56 }: DealScoreBadgeProps) {
   if (score === null) {
     return (
       <div
-        className="flex items-center justify-center rounded-full border border-ink-600 text-[10px] text-ink-400 font-mono"
+        className="flex items-center justify-center rounded-full border border-line-strong text-xs text-ink-soft"
         style={{ width: size, height: size }}
         title="Pas encore de prix de référence trouvé pour cette annonce"
       >
@@ -30,7 +30,7 @@ export default function DealScoreBadge({ score, size = 56 }: DealScoreBadgeProps
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={`Score de bonne affaire : ${Math.round(score)} sur 100`}>
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#252934" strokeWidth={4} />
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#DDCA9F" strokeWidth={4} />
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -44,7 +44,7 @@ export default function DealScoreBadge({ score, size = 56 }: DealScoreBadgeProps
           className="transition-[stroke-dashoffset] duration-500 ease-out"
         />
       </svg>
-      <div className="absolute inset-0 flex items-center justify-center font-mono text-sm font-semibold" style={{ color }}>
+      <div className="absolute inset-0 flex items-center justify-center text-sm font-extrabold" style={{ color }}>
         {Math.round(score)}
       </div>
     </div>

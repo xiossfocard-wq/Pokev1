@@ -1,46 +1,26 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: ["./app/**/*.{js,ts,jsx,tsx,mdx}", "./components/**/*.{js,ts,jsx,tsx,mdx}"],
+  content: ["./app/**/*.{js,ts,jsx,tsx,mdx}", "./components/**/*.{js,ts,jsx,tsx,mdx}", "./lib/**/*.ts"],
   theme: {
     extend: {
       colors: {
-        ink: {
-          950: "#0B0D12",
-          900: "#12141B",
-          800: "#1A1D26",
-          700: "#252934",
-          600: "#343A48",
-          // Texte secondaire : 600 est une teinte de bordure, illisible en
-          // texte sur fond sombre (contraste 1,7:1 ; ici 6,3:1).
-          400: "#8D95A8",
-        },
-        parchment: {
-          100: "#EDEAE1",
-        },
-        ember: {
-          400: "#F0A94E",
-          500: "#E8922E",
-          600: "#C9761E",
-        },
-        moss: {
-          400: "#5FBE8D",
-          500: "#3FA372",
-        },
-        rust: {
-          400: "#E5646A",
-          500: "#D8474E",
-        },
+        // Une carte au trésor : du papier, de l'encre, la mer autour.
+        paper: "#EBDDBB", // fond de page
+        card: "#F8F0DA", // surface posée sur le papier
+        sunk: "#DDCA9F", // creux, pistes, survols
+        line: { DEFAULT: "#CFB987", strong: "#A58A57" },
+        ink: { DEFAULT: "#2A1A0D", soft: "#5F472D" }, // texte, texte secondaire
+        sail: "#FBF4E0", // texte sur fond foncé
+        sea: { DEFAULT: "#17506B", deep: "#0D3245", light: "#2C7391" }, // actions, navigation
+        gold: { DEFAULT: "#A8741A", light: "#EDBE55" },
+        good: { DEFAULT: "#23633A", light: "#D5E0BC" },
+        bad: { DEFAULT: "#97261E", light: "#F0D2BD" },
       },
       fontFamily: {
-        display: ["var(--font-display)", "serif"],
+        display: ["var(--font-display)", "Georgia", "serif"],
         body: ["var(--font-body)", "sans-serif"],
-        mono: ["var(--font-mono)", "monospace"],
       },
-      borderRadius: {
-        sm: "6px",
-        md: "10px",
-        lg: "16px",
-      },
+      borderRadius: { sm: "3px", md: "6px", lg: "10px" },
     },
   },
   plugins: [],

@@ -3,16 +3,19 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import CardSheet from "@/components/CardSheet";
-import CardTile, { CountBadge, gridClass } from "@/components/CardTile";
+import CardTile, { CardImage, CountBadge, gridClass } from "@/components/CardTile";
+import ImportSheet from "@/components/ImportSheet";
 import PageHeader from "@/components/PageHeader";
 import { toast } from "@/components/Toaster";
+import ValueChart from "@/components/ValueChart";
 import { Button, Chips, EmptyState, ErrorNote, SearchInput, Select, Waking } from "@/components/ui";
 import {
-  cancelSale, exportCsv, fetchCollection, fetchSales, importCsv,
-  type Card, type CollectionItem, type Sales,
+  cancelSale, cardRef, exportCsv, fetchCollection, fetchSales, searchText,
+  type Card, type Collection, type CollectionItem, type Sales,
 } from "@/lib/collection";
 import { errorText, eur, eurShort, fold, plural, signedEur } from "@/lib/format";
 import { useCached } from "@/lib/useCached";
+import { useWindow } from "@/lib/useWindow";
 
 type View = "all" | "sale" | "doubles" | "sold";
 type Sort = "recent" | "value" | "name" | "set";
@@ -29,8 +32,7 @@ const COMPARE: Record<Sort, (a: CollectionItem, b: CollectionItem) => number> = 
   value: (a, b) => (b.unit_value_eur ?? 0) - (a.unit_value_eur ?? 0),
   name: (a, b) => a.card.name.localeCompare(b.card.name, "fr"),
   set: (a, b) =>
-    a.card.set.name.localeCompare(b.card.set.name, "fr") ||
-    a.card.local_id.localeCompare(b.card.local_id, "fr", { numeric: true }),
+    a.card.set.position - b.card.set.position || a.card.code.localeCompare(b.card.code) || a.card.id.localeCompare(b.card.id),
 };
 
 export default function CollectionPage() {
@@ -40,9 +42,8 @@ export default function CollectionPage() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Card | null>(null);
   const [sales, setSales] = useState<Sales | null>(null);
-  const [report, setReport] = useState<string[]>([]);
+  const [importing, setImporting] = useState<File | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
 
   const items = useMemo(() => {
@@ -54,9 +55,10 @@ export default function CollectionPage() {
     return (data?.items ?? [])
       .filter((i) => view !== "sale" || i.for_sale)
       .filter((i) => view !== "doubles" || (copies.get(i.card.id) ?? 0) > 1)
-      .filter((i) => fold(`${i.card.name} ${i.card.set.name} ${i.card.set.code} ${i.card.local_id}`).includes(needle))
+      .filter((i) => needle.split(" ").every((word) => fold(searchText(i.card)).includes(word)))
       .sort(COMPARE[sort]);
   }, [data, query, sort, view]);
+  const { shown, sentinel } = useWindow(items, `${view}|${sort}|${query}`);
 
   const loadSales = () => fetchSales().then(setSales).catch((err) => setFailure(errorText(err)));
 
@@ -70,7 +72,7 @@ export default function CollectionPage() {
       const url = URL.createObjectURL(await exportCsv());
       const link = document.createElement("a");
       link.href = url;
-      link.download = `collection-pokemon-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.download = `collection-one-piece-${new Date().toISOString().slice(0, 10)}.csv`;
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -78,27 +80,11 @@ export default function CollectionPage() {
     }
   }
 
-  async function load(chosen: File) {
-    if (data?.items.length && !window.confirm("Les cartes du fichier vont s'ajouter à ta collection. Continuer ?")) return;
-    setBusy(true);
-    setFailure(null);
-    try {
-      const { added, errors } = await importCsv(await chosen.text());
-      toast(`${plural(added, "carte ajoutée", "cartes ajoutées")}`);
-      setReport(errors);
-      refresh();
-    } catch (err) {
-      setFailure(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function copySaleList() {
     const lines = items.map((i) => {
       const price = i.asking_price_eur ?? i.unit_value_eur;
       const count = i.quantity > 1 ? `${i.quantity} × ` : "";
-      return `${count}${i.card.name} ${i.card.local_id} (${i.card.set.name}, ${i.condition})${price === null ? "" : ` : ${eur(price)}`}`;
+      return `${count}${i.card.name} ${cardRef(i.card)} (${i.condition}, ${i.language.toUpperCase()})${price === null ? "" : ` : ${eur(price)}`}`;
     });
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
@@ -111,9 +97,7 @@ export default function CollectionPage() {
   const summary = data?.summary;
   const empty = data !== null && data.items.length === 0 && view !== "sold";
   const importButton = (
-    <Button disabled={busy} onClick={() => file.current?.click()}>
-      {busy ? "Import en cours…" : "Importer un CSV"}
-    </Button>
+    <Button onClick={() => file.current?.click()}>Importer un fichier</Button>
   );
 
   return (
@@ -133,12 +117,12 @@ export default function CollectionPage() {
         <input
           ref={file}
           type="file"
-          accept=".csv,text/csv"
+          accept=".csv,.tsv,.txt,.xlsx,.xls,text/csv,text/plain"
           hidden
           onChange={(e) => {
             const chosen = e.target.files?.[0];
             e.target.value = "";
-            if (chosen) load(chosen);
+            if (chosen) setImporting(chosen);
           }}
         />
         {(failure ?? error) && (
@@ -149,39 +133,32 @@ export default function CollectionPage() {
         )}
         {!data && !error && <Waking />}
 
-        {summary && (
-          <section aria-label="Valeur de la collection" className={`text-center ${stale ? "opacity-60" : ""}`}>
-            <p className="text-sm text-ink-400">Valeur estimée</p>
-            <p className="tabular font-display text-5xl text-parchment-100">{eur(summary.total_value_eur)}</p>
-            <p className="tabular mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm text-ink-400">
-              <span>{plural(summary.cards_count, "carte")}</span>
-              {summary.trend_30d_eur !== null && (
-                <span title="Écart entre le prix actuel et la moyenne des 30 derniers jours">
-                  <Signed value={summary.trend_30d_eur} /> sur 30 jours
-                </span>
-              )}
-              {summary.gain_eur !== null && (
-                <span title="Uniquement les cartes dont tu as noté le prix d'achat">
-                  <Signed value={summary.gain_eur} /> sur tes achats
-                </span>
-              )}
-            </p>
-            {summary.unpriced_count > 0 && (
-              <p className="mt-1 text-xs text-ink-400">
-                {plural(summary.unpriced_count, "carte sans prix connu, non comptée", "cartes sans prix connu, non comptées")}
-              </p>
-            )}
-          </section>
+        {data && data.items.length > 0 && (
+          <div className={`grid gap-4 lg:grid-cols-2 ${stale ? "opacity-60" : ""}`}>
+            <Bounty data={data} onOpen={setOpen} />
+            <div className="flex flex-col gap-4">
+              <section className="rounded-lg border border-line-strong bg-card p-4">
+                {data.history.length > 1 ? (
+                  <ValueChart points={data.history} />
+                ) : (
+                  <p className="text-[15px] text-ink-soft">
+                    La valeur du jour est notée. La courbe apparaîtra ici dès demain.
+                  </p>
+                )}
+              </section>
+              {data.movers.length > 0 && <Movers data={data} onOpen={setOpen} />}
+            </div>
+          </div>
         )}
 
         {empty && (
           <EmptyState
-            title="Ta collection commence ici"
+            title="Ton équipage est vide"
             actions={
               <>
                 <Link
                   href="/recherche"
-                  className="inline-flex min-h-11 items-center rounded-full bg-ember-500 px-5 text-sm font-medium text-ink-950 hover:bg-ember-400"
+                  className="inline-flex min-h-11 items-center rounded-md border border-line-strong bg-card px-4 text-[15px] font-bold text-ink hover:border-sea hover:text-sea"
                 >
                   Ajouter une carte
                 </Link>
@@ -189,9 +166,10 @@ export default function CollectionPage() {
               </>
             }
           >
-            Tape le numéro imprimé en bas d&apos;une carte, par exemple 199/165. Pour ranger tout un paquet,
-            ouvre son extension dans <Link href="/series" className="text-ember-400 hover:underline">Séries</Link> et
-            touche chaque carte que tu as.
+            Importe le fichier CSV de ton ancienne application, ou tape le code imprimé en bas d&apos;une carte,
+            comme OP05-119. Pour tout un paquet, ouvre son extension
+            dans <Link href="/series" className="font-bold text-sea hover:underline">Extensions</Link> et touche
+            chaque carte que tu as.
           </EmptyState>
         )}
 
@@ -209,15 +187,6 @@ export default function CollectionPage() {
           />
         )}
 
-        {report.length > 0 && (
-          <div className="rounded-md border border-ember-500/40 bg-ember-500/10 p-3 text-sm">
-            <p className="font-medium text-ember-400">{plural(report.length, "ligne ignorée", "lignes ignorées")}</p>
-            <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto text-xs text-parchment-100">
-              {report.map((line) => <li key={line}>{line}</li>)}
-            </ul>
-          </div>
-        )}
-
         {view === "sold" ? (
           <SalesList sales={sales} onCancelled={() => { loadSales(); refresh(); }} />
         ) : (
@@ -226,7 +195,7 @@ export default function CollectionPage() {
               <Button onClick={copySaleList}>Copier la liste de vente</Button>
             )}
             <div className={gridClass}>
-              {items.map((item) => {
+              {shown.map((item) => {
                 const value = view === "sale" ? item.asking_price_eur ?? item.unit_value_eur : item.unit_value_eur;
                 return (
                   <CardTile
@@ -239,8 +208,9 @@ export default function CollectionPage() {
                 );
               })}
             </div>
+            <div ref={sentinel} />
             {data && data.items.length > 0 && items.length === 0 && (
-              <p className="py-10 text-center text-sm text-ink-400">
+              <p className="py-10 text-center text-sm text-ink-soft">
                 {query
                   ? "Aucune de tes cartes ne correspond."
                   : view === "sale"
@@ -252,13 +222,13 @@ export default function CollectionPage() {
         )}
 
         {data && data.items.length > 0 && (
-          <footer className="space-y-3 border-t border-ink-800 pt-5">
+          <footer className="space-y-3 border-t border-line pt-5">
             <div className="flex flex-wrap gap-2">
               <Button onClick={save}>Sauvegarder en CSV</Button>
               {importButton}
             </div>
-            <p className="text-xs leading-relaxed text-ink-400">
-              Valeurs estimées d&apos;après la tendance Cardmarket, toutes langues, ajustée selon l&apos;état.
+            <p className="text-xs leading-relaxed text-ink-soft">
+              Valeurs estimées d&apos;après la tendance Cardmarket, toutes langues occidentales, ajustée selon l&apos;état.
               {!data.protected &&
                 " Ta collection est ouverte à quiconque connaît l'adresse du serveur : définis ACCESS_CODE pour la protéger."}
             </p>
@@ -266,45 +236,128 @@ export default function CollectionPage() {
         )}
       </main>
 
+      {importing && (
+        <ImportSheet
+          file={importing}
+          hasCards={Boolean(data?.items.length)}
+          onClose={() => setImporting(null)}
+          onDone={() => {
+            setImporting(null);
+            refresh();
+          }}
+        />
+      )}
       {open && <CardSheet card={open} onClose={() => setOpen(null)} onChanged={refresh} />}
     </>
   );
 }
 
+/** Avis de recherche : tes plus belles pièces, et la prime totale. */
+function Bounty({ data, onOpen }: { data: Collection; onOpen: (card: Card) => void }) {
+  const { summary } = data;
+  const best = useMemo(() => {
+    const byCard = new Map<string, CollectionItem>();
+    for (const item of data.items) {
+      const known = byCard.get(item.card.id);
+      if (!known || (item.unit_value_eur ?? 0) > (known.unit_value_eur ?? 0)) byCard.set(item.card.id, item);
+    }
+    return [...byCard.values()].sort(COMPARE.value).slice(0, 3);
+  }, [data]);
+
+  return (
+    <section aria-label="Valeur de la collection" className="poster text-center">
+      <p aria-hidden="true" className="font-display text-[44px] leading-[1.15] tracking-[0.12em] text-[#3b230d] sm:text-[56px]">WANTED</p>
+      <div className="poster-frame mx-auto grid max-w-md grid-cols-3 gap-2 p-2">
+        {best.map((item) => (
+          <button key={item.card.id} type="button" onClick={() => onOpen(item.card)} className="block transition-transform hover:-translate-y-0.5">
+            <CardImage card={item.card} />
+          </button>
+        ))}
+      </div>
+      <p className="mt-2.5 text-[15px] font-bold text-[#5a3a17]">Valeur de ma collection</p>
+      <p className="tabular text-[44px] font-extrabold leading-none text-[#3b230d]">{eur(summary.total_value_eur)}</p>
+      <p className="tabular mt-2 flex flex-wrap justify-center gap-x-4 gap-y-0.5 pb-1 text-[15px] text-ink-soft">
+        <span>{plural(summary.cards_count, "carte")}</span>
+        {summary.trend_30d_eur !== null && (
+          <span title="Écart entre le prix actuel et la moyenne des 30 derniers jours">
+            <Signed value={summary.trend_30d_eur} /> sur 30 jours
+          </span>
+        )}
+        {summary.gain_eur !== null && (
+          <span title="Uniquement les cartes dont tu as noté le prix d'achat">
+            <Signed value={summary.gain_eur} /> sur tes achats
+          </span>
+        )}
+        {summary.unpriced_count > 0 && <span>{plural(summary.unpriced_count, "carte")} sans cote</span>}
+      </p>
+    </section>
+  );
+}
+
+/** Cartes dont le prix s'écarte nettement de sa moyenne sur 30 jours. */
+function Movers({ data, onOpen }: { data: Collection; onOpen: (card: Card) => void }) {
+  const cards = new Map(data.items.map((i) => [i.card.id, i.card]));
+  return (
+    <section className="flex-1 rounded-lg border border-line-strong bg-card p-4">
+      <h2 className="font-bold text-ink">Ça bouge depuis 30 jours</h2>
+      <ul className="mt-1 divide-y divide-line">
+        {data.movers.slice(0, 5).map((mover) => {
+          const card = cards.get(mover.card_id);
+          return card && (
+            <li key={mover.card_id}>
+              <button type="button" onClick={() => onOpen(card)} className="flex w-full items-center gap-3 py-2 text-left">
+                <span className="w-8 shrink-0"><CardImage card={card} /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-ink">{card.name}</span>
+                  <span className="block truncate text-[13px] text-ink-soft">{cardRef(card)}</span>
+                </span>
+                <span className="tabular shrink-0 text-right">
+                  <span className="block font-bold"><Signed value={mover.change_eur} /></span>
+                  <span className="block text-[13px] text-ink-soft">{eur(mover.to_eur)}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function Signed({ value }: { value: number }) {
   return (
-    <span className={value > 0 ? "text-moss-400" : value < 0 ? "text-rust-400" : ""}>{signedEur(value)}</span>
+    <span className={value > 0 ? "text-good" : value < 0 ? "text-bad" : ""}>{signedEur(value)}</span>
   );
 }
 
 function SalesList({ sales, onCancelled }: { sales: Sales | null; onCancelled: () => void }) {
   if (!sales) return <Waking />;
   if (sales.sales.length === 0) {
-    return <p className="py-10 text-center text-sm text-ink-400">Tes ventes conclues apparaîtront ici, avec ton bénéfice.</p>;
+    return <p className="py-10 text-center text-sm text-ink-soft">Tes ventes conclues apparaîtront ici, avec ton bénéfice.</p>;
   }
   return (
     <section className="space-y-3">
-      <p className="tabular text-sm text-ink-400">
-        Encaissé <span className="font-semibold text-parchment-100">{eur(sales.revenue_eur)}</span> net de frais, bénéfice{" "}
+      <p className="tabular text-sm text-ink-soft">
+        Encaissé <span className="font-bold text-ink">{eur(sales.revenue_eur)}</span> net de frais, bénéfice{" "}
         <Signed value={sales.profit_eur} />
         {sales.profit_unknown_count > 0 &&
           ` (hors ${plural(sales.profit_unknown_count, "vente", "ventes")} sans prix d'achat)`}
       </p>
-      <ul className="divide-y divide-ink-800">
+      <ul className="divide-y divide-line">
         {sales.sales.map((sale) => (
           <li key={sale.id} className="flex items-center gap-3 py-3 text-sm">
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-parchment-100">
+              <span className="block truncate text-ink">
                 {sale.quantity > 1 && `${sale.quantity} × `}
-                {sale.card.name} <span className="font-mono text-xs text-ink-400">{sale.card.local_id}</span>
+                {sale.card.name} <span className="text-xs text-ink-soft">{cardRef(sale.card)}</span>
               </span>
-              <span className="block text-xs text-ink-400">
+              <span className="block text-xs text-ink-soft">
                 {new Date(`${sale.sold_at}Z`).toLocaleDateString("fr-FR")}
                 {sale.platform && `, ${sale.platform}`}
               </span>
             </span>
             <span className="tabular shrink-0 text-right">
-              <span className="block font-semibold text-parchment-100">{eur(sale.unit_price_eur * sale.quantity)}</span>
+              <span className="block font-bold text-ink">{eur(sale.unit_price_eur * sale.quantity)}</span>
               {sale.profit_eur !== null && <span className="block text-xs"><Signed value={sale.profit_eur} /></span>}
             </span>
             <button
@@ -319,7 +372,7 @@ function SalesList({ sales, onCancelled }: { sales: Sales | null; onCancelled: (
                   toast(errorText(err));
                 }
               }}
-              className="min-h-11 px-2 text-xs text-ink-400 hover:text-rust-400"
+              className="min-h-11 px-2 text-xs text-ink-soft hover:text-bad"
             >
               Annuler
             </button>

@@ -1,5 +1,3 @@
-export type ListingSource = "ebay" | "vinted";
-
 export interface VisionDetail {
   score: number;
   centering: string;
@@ -25,29 +23,27 @@ export interface PriceDetail {
   confidence: string;
   reason: string;
   source: string;
-  // Combien de cartes portaient ce nom, et l'écart de prix entre elles.
+  // Combien de versions portent ce code, et l'écart de prix entre elles.
   // Sert à montrer honnêtement à quel point le prix retenu est solide.
   candidates_count?: number;
   price_spread_eur?: number;
   candidates_min_eur?: number | null;
   candidates_max_eur?: number | null;
   uncertain?: boolean;
-  // Alerte explicite (ex : le titre annonce une carte « V » mais la carte
-  // trouvée dans l'index est la carte de base).
+  // Alerte explicite, par exemple une carte à 1 800 € proposée à 60 €.
   warning?: string | null;
 }
 
-export interface PriceIndexStatus {
-  series_known: number;
-  series_synced: number;
-  series_pending: number;
-  cards_in_index: number;
-  progress_percent: number;
+export interface CatalogStatus {
+  sets: number;
+  cards: number;
+  cards_priced: number;
+  prices_at: string | null;
 }
 
 export interface Listing {
   id: number;
-  source: ListingSource;
+  source: string;
   title: string;
   url: string;
   price: number;
@@ -70,8 +66,6 @@ export interface Listing {
   quality_vision_detail: VisionDetail | null;
   deal_score: number | null;
   rarity_tier: string | null;
-  is_vintage: boolean;
-  is_popular_pokemon: boolean;
   status: string;
   first_seen_at: string;
   last_seen_at: string;
@@ -89,6 +83,8 @@ export interface AppSettings {
   check_interval_minutes: number;
   /** Les annonces à ce prix ou en dessous sont masquées. */
   min_listing_price: number;
+  /** Variation (%) à partir de laquelle une de tes cartes déclenche une alerte. */
+  value_alert_percent: number;
 }
 
 export type SortField = "deal_score" | "margin_net" | "first_seen_at" | "price";
@@ -99,10 +95,10 @@ export type SortOrder = "asc" | "desc";
 // NEXT_PUBLIC_API_URL vers l'URL du backend déployé (ex: Render).
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-const ACCESS_CODE_KEY = "pokeradar.accessCode";
+const ACCESS_CODE_KEY = "berry.accessCode";
 
 /** Émis quand le serveur réclame le code d'accès (voir AccessGate). */
-export const ACCESS_REQUIRED_EVENT = "pokeradar:access-required";
+export const ACCESS_REQUIRED_EVENT = "berry:access-required";
 
 export const hasAccessCode = () => Boolean(localStorage.getItem(ACCESS_CODE_KEY));
 
@@ -155,13 +151,11 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 }
 
 export function fetchListings(params: {
-  source?: ListingSource;
   sortBy?: SortField;
   order?: SortOrder;
   minScore?: number;
 }): Promise<Listing[]> {
   const qs = new URLSearchParams();
-  if (params.source) qs.set("source", params.source);
   if (params.sortBy) qs.set("sort_by", params.sortBy);
   if (params.order) qs.set("order", params.order);
   if (params.minScore !== undefined) qs.set("min_score", String(params.minScore));
@@ -183,15 +177,8 @@ export function triggerCheckNow(): Promise<{ status: string }> {
   return apiFetch<{ status: string }>("/api/admin/run-check-now", { method: "POST" });
 }
 
-export function fetchPriceIndexStatus(): Promise<PriceIndexStatus> {
-  return apiFetch<PriceIndexStatus>("/api/admin/price-index-status");
-}
-
-export function triggerPriceSync(batchSize = 12): Promise<{ status: string }> {
-  return apiFetch<{ status: string }>(
-    `/api/admin/sync-prices?batch_size=${batchSize}`,
-    { method: "POST" }
-  );
+export function fetchCatalogStatus(): Promise<CatalogStatus> {
+  return apiFetch<CatalogStatus>("/api/admin/catalog-status");
 }
 
 /**
@@ -229,7 +216,7 @@ export interface SearchJob {
 }
 
 // Intervalle entre deux verifications de l'avancement, et duree max avant
-// d'abandonner. Mesure sur la prod le 25/08/2026 : 325 s pour "dracaufeu"
+// d'abandonner. Mesure sur la prod le 25/08/2026 : 325 s
 // (92 annonces toutes nouvelles a scorer). Le plafond precedent de 6 min
 // passait a 35 s pres — on prend une vraie marge, quitte a ce que
 // l'utilisateur abandonne de lui-meme avant.
@@ -251,7 +238,7 @@ function fetchSearchJob(jobId: string): Promise<SearchJob> {
  * Lance une recherche ciblee et attend son resultat.
  *
  * La recherche ne tient PAS dans une seule requete HTTP (1 a 5 min de
- * travail cote serveur : Vinted + eBay en direct, puis scoring de chaque
+ * travail cote serveur : Vinted en direct, puis scoring de chaque
  * annonce). Le backend rend donc un identifiant de job tout de suite, et
  * on vient chercher l'avancement toutes les 2 s. C'est ce qui corrige la
  * barre de recherche qui ne rendait jamais rien dans le navigateur.

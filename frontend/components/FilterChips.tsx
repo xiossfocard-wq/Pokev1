@@ -1,17 +1,13 @@
 "use client";
 
-import type { ListingSource } from "@/lib/api";
-
-export type SourceFilter = "all" | ListingSource;
 export type ConfidenceFilter = "all" | "reliable" | "probable" | "uncertain";
 
 export interface Filters {
-  source: SourceFilter;
   confidence: ConfidenceFilter;
   minScore: number;
 }
 
-export const DEFAULT_FILTERS: Filters = { source: "all", confidence: "all", minScore: 0 };
+export const DEFAULT_FILTERS: Filters = { confidence: "all", minScore: 0 };
 
 interface FilterChipsProps {
   value: Filters;
@@ -28,7 +24,7 @@ interface ChipGroupProps<T extends string | number> {
 function ChipGroup<T extends string | number>({ label, options, selected, onSelect }: ChipGroupProps<T>) {
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
-      <span className="mr-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-400">
+      <span className="mr-0.5 text-[13px] font-bold text-ink-soft">
         {label}
       </span>
       {options.map((o) => {
@@ -39,10 +35,10 @@ function ChipGroup<T extends string | number>({ label, options, selected, onSele
             type="button"
             aria-pressed={active}
             onClick={() => onSelect(o.value)}
-            className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+            className={`min-h-9 rounded-full border px-3 text-sm transition-colors ${
               active
-                ? "border-ember-500/60 bg-ember-500/15 text-ember-400"
-                : "border-ink-700 text-ink-400 hover:border-ink-600 hover:text-parchment-100"
+                ? "border-sea bg-sea font-bold text-sail"
+                : "border-line-strong bg-card text-ink-soft hover:text-ink"
             }`}
           >
             {o.label}
@@ -64,16 +60,6 @@ function ChipGroup<T extends string | number>({ label, options, selected, onSele
 export default function FilterChips({ value, onChange }: FilterChipsProps) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-      <ChipGroup<SourceFilter>
-        label="Source"
-        selected={value.source}
-        onSelect={(source) => onChange({ ...value, source })}
-        options={[
-          { value: "all", label: "Tout" },
-          { value: "vinted", label: "Vinted" },
-          { value: "ebay", label: "eBay" },
-        ]}
-      />
       <ChipGroup<ConfidenceFilter>
         label="Fiabilité"
         selected={value.confidence}
@@ -102,12 +88,10 @@ export default function FilterChips({ value, onChange }: FilterChipsProps) {
 
 /** Applique les filtres à une liste. Pure : aucune mutation. */
 export function applyFilters<T extends {
-  source: ListingSource;
   deal_score: number | null;
   price_match_confidence: string | null;
 }>(items: T[], filters: Filters): T[] {
   return items.filter((l) => {
-    if (filters.source !== "all" && l.source !== filters.source) return false;
     if ((l.deal_score ?? 0) < filters.minScore) return false;
 
     const c = l.price_match_confidence;

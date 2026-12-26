@@ -27,7 +27,7 @@ export function useCached<T>(key: string, fetcher: () => Promise<T>) {
       setStale(false);
       setError(null);
       try {
-        localStorage.setItem(`pokeradar.cache.${key}`, JSON.stringify(fresh));
+        localStorage.setItem(`berry.cache.${key}`, JSON.stringify(fresh));
       } catch {
         /* stockage plein ou bloqué : la copie est un confort, pas un besoin */
       }
@@ -38,7 +38,7 @@ export function useCached<T>(key: string, fetcher: () => Promise<T>) {
 
   useEffect(() => {
     try {
-      const copy = localStorage.getItem(`pokeradar.cache.${key}`);
+      const copy = localStorage.getItem(`berry.cache.${key}`);
       if (copy) setData(JSON.parse(copy));
     } catch {
       /* copie illisible : on attend le serveur */

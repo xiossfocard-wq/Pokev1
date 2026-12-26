@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const EVENT = "pokeradar:toast";
+const EVENT = "berry:toast";
 
 /** Confirmation brève en bas d'écran, depuis n'importe quel composant. */
 export function toast(message: string) {
@@ -35,7 +35,7 @@ export default function Toaster() {
         if (message) node.showPopover();
       }}
       {...{ popover: "manual" }}
-      className="fixed inset-x-0 bottom-20 top-auto m-auto w-fit max-w-[90vw] rounded-full border border-ink-600 bg-ink-800 px-4 py-2 text-sm text-parchment-100 shadow-xl md:bottom-6"
+      className="fixed inset-x-0 bottom-20 top-auto m-auto w-fit max-w-[90vw] rounded-full border border-line-strong bg-card px-4 py-2 text-sm text-ink shadow-xl md:bottom-6"
     >
       {message?.text}
     </div>

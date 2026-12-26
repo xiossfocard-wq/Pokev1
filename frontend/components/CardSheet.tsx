@@ -1,16 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  addItem, addWish, CONDITIONS, deleteItem, deleteWish, fetchCard, LANGUAGES, updateItem, VARIANTS,
-  type Card, type CardDetail, type CollectionItem,
+  addItem, addWish, cardmarketUrl, CONDITIONS, deleteItem, deleteWish, fetchCard, LANGUAGES,
+  RARITY_LABELS, updateItem, VERSION_LABELS, type Card, type CardDetail, type CollectionItem,
 } from "@/lib/collection";
-import { errorText, eur, parseEur } from "@/lib/format";
-import { CardImage } from "./CardTile";
+import { errorText, eur, eurShort, parseEur } from "@/lib/format";
+import CardTile, { CardImage, CountBadge } from "./CardTile";
 import ItemForm from "./ItemForm";
 import OfferRow from "./OfferRow";
 import SellPanel from "./SellPanel";
+import Icon from "./Icon";
 import { toast } from "./Toaster";
 import { Button, ErrorNote, Field, inputClass, Sheet } from "./ui";
 
@@ -21,7 +22,7 @@ type Mode = { kind: "add" | "wish" } | { kind: "edit" | "sell"; id: number } | n
 
 /** Fiche d'une carte : tout ce qu'on peut en faire, au même endroit. */
 export default function CardSheet({
-  card,
+  card: opened,
   onClose,
   onChanged,
   children,
@@ -33,19 +34,35 @@ export default function CardSheet({
   /** Actions propres à l'écran appelant (déplacer dans le classeur…). */
   children?: ReactNode;
 }) {
+  // On peut passer d'une version à l'autre sans quitter la fiche.
+  const [card, setCard] = useState<Card>(opened);
   const [detail, setDetail] = useState<CardDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(null);
   const [busy, setBusy] = useState(false);
   const [maxPrice, setMaxPrice] = useState("");
+  const top = useRef<HTMLDivElement>(null);
 
+  const wanted = useRef(card.id);
+  wanted.current = card.id;
   const load = useCallback(
-    () => fetchCard(card.id).then(setDetail).catch((err) => setError(errorText(err))),
+    () =>
+      fetchCard(card.id)
+        .then((fresh) => fresh.id === wanted.current && setDetail(fresh))
+        .catch((err) => setError(errorText(err))),
     [card.id]
   );
   useEffect(() => {
     load();
   }, [load]);
+
+  function show(version: Card) {
+    setCard(version);
+    setDetail(null);
+    setMode(null);
+    setError(null);
+    top.current?.scrollIntoView({ block: "start" });
+  }
 
   async function run(action: () => Promise<unknown>, message: string) {
     setBusy(true);
@@ -66,7 +83,12 @@ export default function CardSheet({
   const shown = detail ?? card;
   const trend = shown.trend_30d_percent;
   const maxValue = parseEur(maxPrice);
-  const number = shown.set.count_official ? `${shown.local_id}/${shown.set.count_official}` : shown.local_id;
+  const version = VERSION_LABELS[shown.version];
+  const facts = [
+    shown.rarity && (RARITY_LABELS[shown.rarity] ?? shown.rarity),
+    shown.colors.join(" et "),
+    shown.power !== null && `puissance ${shown.power}`,
+  ].filter(Boolean).join(", ");
 
   function itemRow(item: CollectionItem) {
     if (mode?.kind === "edit" && mode.id === item.id) {
@@ -94,20 +116,20 @@ export default function CardSheet({
       );
     }
     return (
-      <div className="rounded-lg border border-ink-700 bg-ink-800/50 p-3">
+      <div className="rounded-lg border border-line bg-card p-3">
         <div className="flex items-start justify-between gap-3">
-          <p className="min-w-0 text-sm text-parchment-100">
+          <p className="min-w-0 text-sm text-ink">
             <span className="tabular font-semibold">{item.quantity} ×</span> {labelOf(CONDITIONS, item.condition)}
-            <span className="block text-xs text-ink-400">
-              {labelOf(VARIANTS, item.variant)}, {labelOf(LANGUAGES, item.language).toLowerCase()}
+            <span className="block text-xs text-ink-soft">
+              {labelOf(LANGUAGES, item.language)}
               {item.purchase_price_eur !== null && `, payée ${eur(item.purchase_price_eur)}`}
             </span>
-            {item.notes && <span className="mt-1 block text-xs text-ink-400">{item.notes}</span>}
+            {item.notes && <span className="mt-1 block text-xs text-ink-soft">{item.notes}</span>}
           </p>
-          <p className="tabular shrink-0 text-right text-sm font-semibold text-parchment-100">
+          <p className="tabular shrink-0 text-right text-sm font-semibold text-ink">
             {eur(item.unit_value_eur)}
             {item.for_sale && (
-              <span className="block text-xs font-normal text-ember-400">
+              <span className="block text-xs font-normal text-sea">
                 En vente{item.asking_price_eur !== null && ` ${eur(item.asking_price_eur)}`}
               </span>
             )}
@@ -134,42 +156,55 @@ export default function CardSheet({
 
   return (
     <Sheet title={shown.name} onClose={onClose}>
-      <div className="space-y-5">
+      <div className="space-y-5" ref={top}>
         <div className="flex gap-4">
           <div className="w-[42%] max-w-[210px] shrink-0">
             <CardImage card={shown} large />
           </div>
           <div className="min-w-0 flex-1">
-            <Link href={`/series/${encodeURIComponent(shown.set.id)}`} className="text-sm text-ember-400 hover:underline">
+            <Link href={`/series/${encodeURIComponent(shown.set.id)}`} className="text-sm text-sea hover:underline">
               {shown.set.name}
             </Link>
-            <p className="mt-0.5 font-mono text-xs text-ink-400">{number}</p>
-            {shown.rarity && <p className="mt-0.5 text-xs text-ink-400">{shown.rarity}</p>}
+            <p className="mt-0.5 font-bold text-ink">
+              {shown.code}
+              {version && <span className="text-bad"> {version}</span>}
+            </p>
+            <p className="text-[13px] text-ink-soft">{facts}</p>
 
-            <p className="tabular mt-3 font-display text-3xl leading-none text-parchment-100">{eur(shown.price_eur)}</p>
+            <p className="tabular mt-3 text-[34px] font-extrabold leading-none text-ink">{eur(shown.price_eur)}</p>
             {trend !== null && trend !== 0 && (
-              <p className={`tabular mt-1 text-xs ${trend > 0 ? "text-moss-400" : "text-rust-400"}`}>
+              <p className={`tabular mt-1 text-xs ${trend > 0 ? "text-good" : "text-bad"}`}>
                 {trend > 0 ? "+" : ""}
                 {trend.toLocaleString("fr-FR")} % face à la moyenne sur 30 jours
               </p>
             )}
-            <dl className="tabular mt-3 space-y-1 text-xs text-ink-400">
+            <dl className="tabular mt-3 space-y-1 text-xs text-ink-soft">
               {shown.price_low_eur !== null && (
                 <div className="flex justify-between gap-2"><dt>À partir de</dt><dd>{eur(shown.price_low_eur)}</dd></div>
               )}
-              {shown.price_reverse_eur !== null && (
-                <div className="flex justify-between gap-2"><dt>Reverse</dt><dd>{eur(shown.price_reverse_eur)}</dd></div>
+              {shown.price_asia_eur !== null && (
+                <div className="flex justify-between gap-2"><dt>Version japonaise</dt><dd>{eur(shown.price_asia_eur)}</dd></div>
               )}
             </dl>
-            <p className="mt-2 text-[11px] leading-snug text-ink-400">
-              {shown.price_eur === null && shown.price_checked_at === null
-                ? "Prix en cours de récupération."
-                : "Tendance Cardmarket, toutes langues."}
+            <p className="mt-2 text-[11px] leading-snug text-ink-soft">
+              {shown.price_eur === null ? "Pas de cote Cardmarket pour cette carte." : "Tendance Cardmarket, toutes langues occidentales."}
             </p>
           </div>
         </div>
 
-        {children}
+        {detail?.place && (
+          <Link
+            href={`/classeurs/${detail.place.binder_id}?page=${detail.place.page}`}
+            onClick={onClose}
+            className="flex min-h-11 items-center gap-2.5 rounded-md border border-line-strong bg-card px-3 text-[15px] text-ink hover:border-sea"
+          >
+            <Icon name="binder" className="h-5 w-5 text-sea" />
+            <span className="min-w-0 flex-1 truncate font-bold">{detail.place.binder_name}</span>
+            <span className="tabular shrink-0 text-ink-soft">page {detail.place.page}, case {detail.place.pocket}</span>
+          </Link>
+        )}
+
+        {card.id === opened.id && children}
         {error && <ErrorNote>{error}</ErrorNote>}
 
         {mode?.kind === "add" ? (
@@ -181,7 +216,7 @@ export default function CardSheet({
           />
         ) : mode?.kind === "wish" ? (
           <form
-            className="space-y-3 rounded-lg border border-ink-700 bg-ink-800/50 p-3"
+            className="space-y-3 rounded-lg border border-line bg-card p-3"
             onSubmit={(e) => {
               e.preventDefault();
               if (maxValue !== undefined) run(() => addWish(card.id, maxValue), "Recherche lancée");
@@ -221,34 +256,53 @@ export default function CardSheet({
 
         {detail && detail.items.length > 0 && (
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold text-parchment-100">Dans ta collection</h3>
+            <h3 className="font-bold text-ink">Dans ta collection</h3>
             {detail.items.map((item) => (
               <div key={item.id}>{itemRow(item)}</div>
             ))}
           </section>
         )}
 
+        {detail && detail.versions.length > 0 && (
+          <section className="space-y-2">
+            <h3 className="font-bold text-ink">Autres versions</h3>
+            <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pt-1">
+              {detail.versions.map((other) => (
+                <div key={other.id} className="w-24 shrink-0">
+                  <CardTile
+                    card={other}
+                    price={other.price_eur === null ? null : eurShort(other.price_eur)}
+                    corner={other.owned > 0 && <CountBadge>{other.owned}</CountBadge>}
+                    caption={VERSION_LABELS[other.version] ?? (other.set.language === "en" ? "Normale, anglais" : "Normale")}
+                    onClick={() => show(other)}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         <section className="space-y-2">
-          <h3 className="text-sm font-semibold text-parchment-100">En vente en ce moment</h3>
+          <h3 className="font-bold text-ink">En vente en ce moment</h3>
           {detail?.offers.slice(0, 5).map((offer) => (
             <OfferRow key={offer.id} offer={offer} ceiling={detail.wish?.max_price_eur ?? detail.price_eur} />
           ))}
           {detail && detail.offers.length === 0 && (
-            <p className="text-sm text-ink-400">Aucune annonce repérée par le radar pour l&apos;instant.</p>
+            <p className="text-sm text-ink-soft">Aucune annonce repérée par le radar pour l&apos;instant.</p>
           )}
           {detail && (
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               <Link
                 href={`/?q=${encodeURIComponent(detail.search_query)}`}
-                className="py-1 text-ember-400 underline-offset-4 hover:underline"
+                className="py-1 text-sea underline-offset-4 hover:underline"
               >
-                Chercher sur Vinted et eBay
+                Chercher sur Vinted
               </Link>
               <a
-                href={`https://www.cardmarket.com/fr/Pokemon/Products/Search?searchString=${encodeURIComponent(detail.search_query)}`}
+                href={cardmarketUrl(detail)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="py-1 text-ember-400 underline-offset-4 hover:underline"
+                className="py-1 text-sea underline-offset-4 hover:underline"
               >
                 Voir sur Cardmarket
               </a>

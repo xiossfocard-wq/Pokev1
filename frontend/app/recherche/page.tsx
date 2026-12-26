@@ -7,7 +7,7 @@ import Icon from "@/components/Icon";
 import OfferRow from "@/components/OfferRow";
 import PageHeader from "@/components/PageHeader";
 import { EmptyState, ErrorNote, SearchInput, Waking } from "@/components/ui";
-import { fetchWishlist, searchCatalog, type Card, type CatalogCard, type Wish } from "@/lib/collection";
+import { cardRef, fetchWishlist, searchCatalog, type Card, type CatalogCard, type Wish } from "@/lib/collection";
 import { errorText, eur, eurShort, plural } from "@/lib/format";
 import { useCached } from "@/lib/useCached";
 
@@ -51,8 +51,8 @@ export default function SearchPage() {
         <SearchInput
           value={query}
           onChange={setQuery}
-          placeholder="199/165, PAF 232, dracaufeu ex…"
-          label="Chercher une carte par numéro ou par nom"
+          placeholder="OP05-119, luffy manga, nami sp…"
+          label="Chercher une carte par code ou par nom"
         />
       </PageHeader>
 
@@ -61,11 +61,11 @@ export default function SearchPage() {
           <>
             {searchError && <ErrorNote>{searchError}</ErrorNote>}
             {results && (
-              <p role="status" className="text-sm text-ink-400">
+              <p role="status" className="text-sm text-ink-soft">
                 {results.length === 0
-                  ? "Aucune carte trouvée. Essaie le numéro imprimé en bas de la carte, comme 199/165."
+                  ? "Aucune carte trouvée. Essaie le code imprimé en bas de la carte, comme OP05-119."
                   : results.length === 60
-                  ? "Les 60 premières cartes. Ajoute le numéro pour préciser."
+                  ? "Les 60 premières cartes. Ajoute un code, une couleur ou une version pour préciser."
                   : plural(results.length, "carte")}
               </p>
             )}
@@ -77,7 +77,7 @@ export default function SearchPage() {
                   price={card.price_eur === null ? null : eurShort(card.price_eur)}
                   corner={
                     card.owned > 0 ? <CountBadge>{card.owned}</CountBadge>
-                    : card.wished ? <span className="flex h-6 w-6 items-center justify-center rounded-full bg-ember-500 text-ink-950"><Icon name="heart" className="h-3.5 w-3.5" /></span>
+                    : card.wished ? <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sea text-sail"><Icon name="heart" className="h-3.5 w-3.5" /></span>
                     : null
                   }
                   onClick={() => setOpen(card)}
@@ -92,18 +92,18 @@ export default function SearchPage() {
             {data && data.entries.length === 0 && (
               <EmptyState title="Quelle carte cherches-tu ?">
                 Trouve-la ci-dessus et touche « Je la cherche » avec ton prix maximum. L&apos;app la guette sur Vinted
-                et eBay, et te prévient quand elle passe sous ton prix.
+                et te prévient quand elle passe sous ton prix.
               </EmptyState>
             )}
             {data && data.entries.length > 0 && (
               <section className="space-y-3">
-                <h2 className="font-display text-xl text-parchment-100">Je les cherche</h2>
+                <h2 className="font-display text-lg text-ink">Avis de recherche</h2>
                 {!data.alerts_enabled && (
-                  <p className="text-xs text-ink-400">
+                  <p className="text-xs text-ink-soft">
                     Alertes coupées : configure Telegram ou l&apos;email sur le serveur pour être prévenu sans ouvrir l&apos;app.
                   </p>
                 )}
-                <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {data.entries.map((wish) => (
                     <WishCard key={wish.id} wish={wish} onOpen={() => setOpen(wish.card)} />
                   ))}
@@ -130,30 +130,31 @@ export default function SearchPage() {
 
 function WishCard({ wish, onOpen }: { wish: Wish; onOpen: () => void }) {
   return (
-    <li className="rounded-lg bg-ink-800 p-3">
-      <button type="button" onClick={onOpen} className="flex w-full gap-3 text-left">
-        <span className="w-16 shrink-0"><CardImage card={wish.card} /></span>
+    <li className="poster">
+      <button type="button" onClick={onOpen} className="relative flex w-full gap-4 text-left">
+        <span className="poster-frame block h-fit w-24 shrink-0 p-1"><CardImage card={wish.card} /></span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium text-parchment-100">{wish.card.name}</span>
-          <span className="block truncate text-xs text-ink-400">{wish.card.set.name}, {wish.card.local_id}</span>
-          <span className="tabular mt-1.5 block text-sm text-parchment-100">
-            {wish.max_price_eur !== null ? `Maximum ${eur(wish.max_price_eur)}` : "Au prix du marché"}
+          <span aria-hidden="true" className="block font-display text-[22px] leading-tight tracking-[0.1em] text-[#3b230d]">WANTED</span>
+          <span className="block truncate font-bold text-ink">{wish.card.name}</span>
+          <span className="block truncate text-[13px] text-ink-soft">{cardRef(wish.card)}</span>
+          <span className="tabular mt-1 block text-[22px] font-extrabold leading-tight text-[#3b230d]">{eur(wish.ceiling_eur)}</span>
+          <span className="tabular block text-[13px] text-ink-soft">
+            {wish.max_price_eur !== null ? `ton maximum, cote ${eur(wish.card.price_eur)}` : "au prix du marché"}
           </span>
-          <span className="tabular block text-xs text-ink-400">Cote {eur(wish.card.price_eur)}</span>
         </span>
         {wish.good_offers_count > 0 && (
-          <span className="h-fit shrink-0 rounded-full bg-moss-500 px-2.5 py-1 text-xs font-semibold text-ink-950">
+          <span className="h-fit shrink-0 rounded-sm bg-good px-2 py-0.5 text-[13px] font-bold text-sail">
             {plural(wish.good_offers_count, "offre")}
           </span>
         )}
       </button>
       {wish.offers.length > 0 && (
-        <div className="mt-3 space-y-2">
+        <div className="relative mt-3 space-y-2">
           {wish.offers.slice(0, 2).map((offer) => <OfferRow key={offer.id} offer={offer} ceiling={wish.ceiling_eur} />)}
         </div>
       )}
       {wish.offers.length === 0 && (
-        <p className="mt-2 text-xs text-ink-400">
+        <p className="relative mt-3 text-[13px] text-ink-soft">
           {wish.last_hunted_at
             ? `Rien trouvé. Dernier passage le ${new Date(`${wish.last_hunted_at}Z`).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}.`
             : "Premier passage au prochain cycle du radar."}

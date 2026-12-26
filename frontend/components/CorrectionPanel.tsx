@@ -15,11 +15,11 @@ function formatEur(value: number | null | undefined): string {
   return value.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 }
 
-const BTN = "rounded-md border px-2.5 py-1.5 text-[11px] font-medium transition-colors disabled:opacity-40";
-const BTN_QUIET = `${BTN} border-ink-700 text-ink-400 hover:border-ink-600 hover:text-parchment-100`;
-const BTN_NEUTRAL = `${BTN} border-ink-700 text-parchment-100 hover:border-ember-500 hover:text-ember-400`;
-const BTN_DANGER = `${BTN} border-ink-700 text-parchment-100 hover:border-rust-500 hover:text-rust-400`;
-const BTN_PRIMARY = `${BTN} border-ember-500/50 bg-ember-500/10 text-ember-400 hover:bg-ember-500/20`;
+const BTN = "min-h-10 rounded-md border bg-card px-3 text-[13px] font-bold transition-colors disabled:opacity-40";
+const BTN_QUIET = `${BTN} border-line-strong text-ink-soft hover:border-line-strong hover:text-ink`;
+const BTN_NEUTRAL = `${BTN} border-line-strong text-ink hover:border-sea hover:text-sea`;
+const BTN_DANGER = `${BTN} border-line-strong text-ink hover:border-bad hover:text-bad`;
+const BTN_PRIMARY = `${BTN} border-sea bg-sunk text-sea hover:bg-sunk`;
 
 /**
  * Détail du marché + actions de correction, révélés au survol d'une carte.
@@ -36,7 +36,7 @@ export default function CorrectionPanel({ listing, cardmarketUrl, searchUrl, onC
   const detail = listing.price_detail;
   const reviewed = listing.manual_reviewed_at !== null;
   const hasRange = listing.price_low_eur != null && listing.price_high_eur != null;
-  const homonyms = detail?.candidates_count ?? 0;
+  const versions = detail?.candidates_count ?? 0;
 
   async function apply(action: CorrectionAction, price?: number) {
     setBusy(true);
@@ -63,59 +63,58 @@ export default function CorrectionPanel({ listing, cardmarketUrl, searchUrl, onC
   }
 
   return (
-    <div className="border-t border-ink-700 bg-ink-900/60 px-3 py-3">
+    <div className="border-t border-line bg-card px-3 py-3">
       {detail ? (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">
-          <dt className="text-ink-400">Carte retenue</dt>
-          <dd className="text-parchment-100">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+          <dt className="text-ink-soft">Carte retenue</dt>
+          <dd className="text-ink">
             {detail.matched_card}
             {detail.matched_code && (
-              <span className="ml-1.5 font-mono text-ink-400">{detail.matched_code}</span>
+              <span className="ml-1.5 text-ink-soft">{detail.matched_code}</span>
             )}
           </dd>
 
           {detail.series_name && (
             <>
-              <dt className="text-ink-400">Série</dt>
-              <dd className="text-parchment-100">{detail.series_name}</dd>
+              <dt className="text-ink-soft">Extension</dt>
+              <dd className="text-ink">{detail.series_name}</dd>
             </>
           )}
 
-          <dt className="text-ink-400">Prix marché</dt>
-          <dd className="tabular font-mono text-parchment-100">
+          <dt className="text-ink-soft">Prix marché</dt>
+          <dd className="tabular text-ink">
             {formatEur(detail.price_eur)}
             {hasRange && (
-              <span className="ml-1.5 text-ink-400">
-                volatilité 7 j : {formatEur(listing.price_low_eur)}–{formatEur(listing.price_high_eur)}
+              <span className="ml-1.5 text-ink-soft">
+                moyennes récentes : {formatEur(listing.price_low_eur)}–{formatEur(listing.price_high_eur)}
               </span>
             )}
           </dd>
 
-          {homonyms > 1 && (
+          {versions > 1 && (
             <>
-              <dt className="text-ink-400">Homonymes</dt>
-              <dd className="text-parchment-100">
-                {homonyms} cartes de ce nom
+              <dt className="text-ink-soft">Versions</dt>
+              <dd className="text-ink">
+                {versions} pour ce code
                 {detail.candidates_min_eur != null && (
-                  <span className="tabular font-mono text-ink-400">
-                    {" "}({formatEur(detail.candidates_min_eur)} → {formatEur(detail.candidates_max_eur)})
+                  <span className="tabular text-ink-soft">
+                    {" "}de {formatEur(detail.candidates_min_eur)} à {formatEur(detail.candidates_max_eur)}
                   </span>
                 )}
               </dd>
             </>
           )}
 
-          <dt className="text-ink-400">Pourquoi</dt>
-          <dd className="text-ink-400">{detail.reason}</dd>
+          <dt className="text-ink-soft">Pourquoi</dt>
+          <dd className="text-ink-soft">{detail.reason}</dd>
         </dl>
       ) : (
-        <p className="text-[11px] text-ink-400">
-          Aucune carte de l&apos;index ne correspond à ce titre — titre trop vague, ou carte
-          absente de l&apos;index.
+        <p className="text-[13px] text-ink-soft">
+          Aucun code de carte lisible dans ce titre : impossible de donner un prix sûr.
         </p>
       )}
 
-      <div className="mt-2.5 flex flex-wrap gap-2 border-t border-ink-800 pt-2.5">
+      <div className="mt-2.5 flex flex-wrap gap-2 border-t border-line pt-2.5">
         <a href={cardmarketUrl} target="_blank" rel="noopener noreferrer" className={BTN_NEUTRAL}>
           Vérifier sur Cardmarket ↗
         </a>
@@ -124,10 +123,10 @@ export default function CorrectionPanel({ listing, cardmarketUrl, searchUrl, onC
         </a>
       </div>
 
-      <div className="mt-2.5 border-t border-ink-800 pt-2.5">
+      <div className="mt-2.5 border-t border-line pt-2.5">
         {reviewed ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-ember-400">
+            <span className="text-[13px] text-sea">
               {listing.manual_status === "wrong_card"
                 ? "Tu as signalé que la carte ne correspond pas."
                 : listing.manual_status === "hidden"
@@ -140,7 +139,7 @@ export default function CorrectionPanel({ listing, cardmarketUrl, searchUrl, onC
           </div>
         ) : editingPrice ? (
           <div className="flex flex-wrap items-center gap-2">
-            <label className="text-[11px] text-ink-400" htmlFor={`prix-${listing.id}`}>
+            <label className="text-[13px] text-ink-soft" htmlFor={`prix-${listing.id}`}>
               Prix réel du marché
             </label>
             <input
@@ -155,7 +154,7 @@ export default function CorrectionPanel({ listing, cardmarketUrl, searchUrl, onC
                 if (e.key === "Escape") setEditingPrice(false);
               }}
               placeholder="42,50"
-              className="tabular w-24 rounded-md border border-ink-700 bg-ink-800 px-2 py-1.5 font-mono text-[11px] text-parchment-100 placeholder:text-ink-400 focus:border-ember-500 focus:outline-none"
+              className="tabular w-24 rounded-md border border-line bg-card px-2 py-1.5 text-[13px] text-ink placeholder:text-ink-soft focus:border-sea focus:outline-none"
             />
             <button type="button" disabled={busy} onClick={submitPrice} className={BTN_PRIMARY}>
               Valider
@@ -163,7 +162,7 @@ export default function CorrectionPanel({ listing, cardmarketUrl, searchUrl, onC
             <button
               type="button"
               onClick={() => setEditingPrice(false)}
-              className="text-[11px] text-ink-400 underline hover:text-parchment-100"
+              className="text-[13px] text-ink-soft underline hover:text-ink"
             >
               Annuler
             </button>
@@ -182,7 +181,7 @@ export default function CorrectionPanel({ listing, cardmarketUrl, searchUrl, onC
           </div>
         )}
 
-        {error && <p className="mt-1.5 text-[11px] text-rust-400">{error}</p>}
+        {error && <p className="mt-1.5 text-[13px] text-bad">{error}</p>}
       </div>
     </div>
   );

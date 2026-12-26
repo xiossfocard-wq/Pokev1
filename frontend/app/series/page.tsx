@@ -4,9 +4,14 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
 import { Chips, ErrorNote, SearchInput, Waking } from "@/components/ui";
-import { fetchSets, type CardSet } from "@/lib/collection";
+import Route from "@/components/Route";
+import { fetchSets, imageUrl, type CardSet } from "@/lib/collection";
 import { fold } from "@/lib/format";
 import { useCached } from "@/lib/useCached";
+
+const FAMILIES: Record<CardSet["family"], string> = {
+  booster: "Boosters", extra: "Boosters extra et premium", deck: "Decks", promo: "Promos",
+};
 
 export default function SeriesPage() {
   const { data, error } = useCached("sets", fetchSets);
@@ -18,19 +23,19 @@ export default function SeriesPage() {
     const found = new Map<string, CardSet[]>();
     for (const set of data?.sets ?? []) {
       if (view === "started" && set.owned_count === 0) continue;
-      if (!fold(`${set.name} ${set.code} ${set.series_name}`).includes(needle)) continue;
-      const bloc = set.series_name ?? "Autres";
-      found.set(bloc, [...(found.get(bloc) ?? []), set]);
+      if (!fold(`${set.name} ${set.code}`).includes(needle)) continue;
+      const family = FAMILIES[set.family];
+      found.set(family, [...(found.get(family) ?? []), set]);
     }
     return [...found];
   }, [data, query, view]);
 
-  const building = data && data.status.sets_synced < data.status.sets;
+  const building = data && data.status.cards === 0;
 
   return (
     <>
-      <PageHeader title="Séries">
-        <SearchInput value={query} onChange={setQuery} placeholder="Nom ou code : 151, PAF…" label="Chercher une extension" />
+      <PageHeader title="Extensions">
+        <SearchInput value={query} onChange={setQuery} placeholder="Nom ou code : OP09, ST21…" label="Chercher une extension" />
         <Chips
           label="Afficher"
           value={view}
@@ -46,21 +51,20 @@ export default function SeriesPage() {
         {error && <ErrorNote>{error}</ErrorNote>}
         {!data && !error && <Waking />}
         {building && (
-          <p className="rounded-md bg-ink-800 px-3 py-2 text-sm text-ink-400">
-            Le catalogue se construit : {data.status.sets_synced} extensions prêtes sur {data.status.sets}.
-            Reviens dans quelques minutes.
+          <p className="rounded-md bg-card px-3 py-2 text-sm text-ink-soft">
+            Le catalogue se télécharge pour la première fois. Reviens dans une minute.
           </p>
         )}
         {groups.map(([bloc, sets]) => (
           <section key={bloc}>
-            <h2 className="mb-2 text-sm font-semibold text-ink-400">{bloc}</h2>
+            <h2 className="mb-2 font-display text-lg text-ink">{bloc}</h2>
             <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
               {sets.map((set) => <SetRow key={set.id} set={set} />)}
             </ul>
           </section>
         ))}
         {data && groups.length === 0 && !building && (
-          <p className="py-10 text-center text-sm text-ink-400">
+          <p className="py-10 text-center text-sm text-ink-soft">
             {view === "started" && !query ? "Tu n'as encore de carte dans aucune extension." : "Aucune extension ne correspond."}
           </p>
         )}
@@ -71,36 +75,34 @@ export default function SeriesPage() {
 
 function SetRow({ set }: { set: CardSet }) {
   const [broken, setBroken] = useState(false);
-  const total = set.count_total || set.count_official;
   return (
     <li>
       <Link
         href={`/series/${encodeURIComponent(set.id)}`}
-        className="flex h-20 items-center gap-3 rounded-lg bg-ink-800 px-3 transition-colors hover:bg-ink-700"
+        className="flex h-24 items-center gap-3 overflow-hidden rounded-lg border border-line-strong bg-card pr-3 transition-colors hover:border-sea"
       >
-        <span className="flex h-14 w-20 shrink-0 items-center justify-center">
-          {set.logo_url && !broken ? (
+        <span className="relative h-full w-[72px] shrink-0 overflow-hidden border-r border-line-strong bg-sunk">
+          {set.cover && !broken && (
+            // La carte la plus chère de l'extension, cadrée sur l'illustration.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={set.logo_url} alt="" loading="lazy" onError={() => setBroken(true)} className="max-h-14 max-w-20 object-contain" />
-          ) : (
-            <span className="font-mono text-sm text-ink-400">{set.code ?? set.id}</span>
+            <img src={imageUrl(set.cover)} alt="" loading="lazy" onError={() => setBroken(true)} className="h-full w-full object-cover object-[50%_18%]" />
           )}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium text-parchment-100">{set.name}</span>
-          <span className="tabular mt-1.5 flex items-center gap-2 text-xs text-ink-400">
-            {set.owned_count > 0 && (
-              <span className="h-1.5 w-16 overflow-hidden rounded-full bg-ink-600">
-                <span
-                  className="block h-full rounded-full bg-moss-400"
-                  style={{ width: `${Math.min(100, (100 * set.owned_count) / Math.max(1, total))}%` }}
-                />
-              </span>
-            )}
-            {set.owned_count > 0 ? `${set.owned_count} / ${total}` : `${total} cartes`}
+          <span className="flex items-baseline justify-between gap-2 text-[13px]">
+            <span className="font-bold text-bad">{set.code ?? "Promo"}</span>
+            {set.language === "en" && <span className="text-ink-soft">En anglais</span>}
           </span>
+          <span className="line-clamp-2 font-bold leading-tight text-ink">{set.name}</span>
+          {set.owned_count > 0 ? (
+            <span className="mt-1.5 flex items-center gap-3">
+              <span className="min-w-0 flex-1"><Route value={set.owned_count} max={set.count_total} label={`${set.owned_count} cartes sur ${set.count_total}`} /></span>
+              <span className="tabular shrink-0 text-[13px] text-ink-soft" aria-hidden="true">{set.owned_count} / {set.count_total}</span>
+            </span>
+          ) : (
+            <span className="tabular block text-[13px] text-ink-soft">{set.count_total} cartes</span>
+          )}
         </span>
-        <span className="shrink-0 font-mono text-xs text-ink-400">{set.code}</span>
       </Link>
     </li>
   );

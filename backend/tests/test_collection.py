@@ -142,6 +142,10 @@ class ImportTests(BaseCase):
         self.assertEqual((rows[0]["card_id"], set(rows[0]["options"])), (TEACH, {TEACH, "OP09-093_p1", MANGA}))
         self.assertIn(NAMI, rows[2]["options"])
 
+    def test_a_version_called_normal_needs_no_check(self):
+        rows = self.preview("code,nom,variant\nOP09-093,Teach,Normal\n")
+        self.assertEqual((rows[0]["status"], rows[0]["card_id"]), ("ok", "OP09-093"))
+
     def test_file_price_reveals_the_version(self):
         rows = self.preview("code,market price\nOP09-093,1750\nOP09-093,3.80\n")
         self.assertEqual([(r["status"], r["card_id"]) for r in rows], [("check", MANGA), ("ok", TEACH)])

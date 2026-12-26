@@ -11,6 +11,8 @@ export function eur(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : cents.format(value);
 }
 
+export const eurRound = (value: number) => round.format(value);
+
 /** Version courte pour les vignettes : pas de centimes au-delà de 100 €. */
 export function eurShort(value: number): string {
   return (value >= 100 ? round : cents).format(value);

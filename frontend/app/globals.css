@@ -2,74 +2,60 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --font-display: "Fraunces", ui-serif, Georgia, serif;
-  --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
-}
-
 html {
-  color-scheme: dark;
+  color-scheme: light;
   scroll-behavior: smooth;
 }
 
-body {
-  background-color: #0b0d12;
-  color: #ededef;
-  /* Léger dégradé de fond : donne de la profondeur sans image, et sépare
-     visuellement la barre fixe du contenu qui défile dessous. */
-  background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(232, 146, 46, 0.08), transparent 60%),
-    linear-gradient(#0b0d12, #0b0d12);
-  background-attachment: fixed;
+/* Grain de papier, puis bords brunis comme une vieille carte marine. */
+:root {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035 .05' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .3 0 0 0 0 .12 0 0 0 .55 -.2'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)' opacity='.5'/%3E%3C/svg%3E");
 }
 
-/* Focus clavier toujours visible, y compris sur les cartes/liens custom */
+body {
+  background-color: #ebddbb;
+  background-image: var(--grain);
+  color: #2a1a0d;
+  font-variant-numeric: lining-nums;
+}
+
+/* Focus clavier toujours visible, y compris sur les cartes et les liens. */
 :focus-visible {
-  outline: 2px solid #e8922e;
+  outline: 2px solid #17506b;
   outline-offset: 2px;
   border-radius: 4px;
 }
 
 /* Les chiffres s'alignent en colonne : prix, marges, scores. */
 .tabular {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* Squelettes de chargement : un balayage discret plutôt qu'un
-   « Chargement… » qui vide l'écran. */
 @keyframes shimmer {
   from { background-position: 200% 0; }
   to   { background-position: -200% 0; }
 }
-
 .skeleton {
-  background: linear-gradient(90deg, #1a1d26 25%, #252934 50%, #1a1d26 75%);
+  background: linear-gradient(90deg, #ddca9f 25%, #ebddbb 50%, #ddca9f 75%);
   background-size: 200% 100%;
   animation: shimmer 1.6s ease-in-out infinite;
   border-radius: 6px;
 }
 
-/* Le point « collecte récente » respire doucement : un seul mouvement sur
-   toute la page, là où il porte une information (le radar est vivant). */
+/* Le point « collecte récente » respire : le seul mouvement permanent, là où
+   il porte une information (le radar est vivant). */
 @keyframes breathe {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(95, 190, 141, 0.55); }
-  50%      { box-shadow: 0 0 0 5px rgba(95, 190, 141, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(35, 99, 58, 0.5); }
+  50%      { box-shadow: 0 0 0 5px rgba(35, 99, 58, 0); }
 }
+.live-dot { animation: breathe 2.4s ease-out infinite; }
 
-.live-dot {
-  animation: breathe 2.4s ease-out infinite;
-}
-
-/* Barre de défilement discrète, dans les tons du thème. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #343a48 transparent;
+  scrollbar-color: #a58a57 transparent;
 }
-
-*::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-thumb { background: #343a48; border-radius: 8px; }
-*::-webkit-scrollbar-track { background: transparent; }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -79,8 +65,38 @@ body {
   html { scroll-behavior: auto; }
 }
 
-.no-scrollbar { scrollbar-width: none; }
-.no-scrollbar::-webkit-scrollbar { display: none; }
+/* --- Avis de recherche ---
+   La pièce maîtresse : papier jauni, double filet, bords assombris. Sert à la
+   valeur de la collection et aux cartes recherchées, nulle part ailleurs. */
+.poster {
+  position: relative;
+  background: var(--grain), radial-gradient(ellipse at center, #f6e7bf 45%, #e0c78f 100%);
+  box-shadow: 0 1px 0 #fff6 inset, 0 10px 24px -12px rgba(66, 40, 12, 0.6);
+  padding: 14px;
+}
+.poster::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1px solid rgba(74, 47, 20, 0.45);
+  pointer-events: none;
+}
+.poster-frame {
+  border: 3px solid #4a2f14;
+  background: #cdb27a;
+}
+
+/* --- Route au trésor ---
+   Avancement d'une extension : une route pointillée jusqu'à la croix. */
+.route {
+  height: 0;
+  border-top: 3px dashed #a58a57;
+}
+.route-done {
+  height: 0;
+  margin-top: -3px;
+  border-top: 3px dashed #97261e;
+}
 
 /* --- Panneau modal (composant Sheet) --- */
 .sheet {
@@ -91,37 +107,36 @@ body {
   padding: 0;
   overflow: hidden;
   color: inherit;
-  background: #12141b;
-  border: 1px solid #252934;
-  border-radius: 20px 20px 0 0;
+  background: var(--grain), #f3e7c8;
+  border: 1px solid #a58a57;
+  border-radius: 14px 14px 0 0;
   animation: sheet-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .sheet:focus { outline: none; }
-.sheet::backdrop { background: rgba(5, 6, 9, 0.72); }
+.sheet::backdrop { background: rgba(9, 32, 45, 0.72); }
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } }
 @media (min-width: 768px) {
-  .sheet { margin: auto; border-radius: 20px; }
+  .sheet { margin: auto; border-radius: 14px; }
 }
 
 /* --- Classeur ---
-   Une page est une feuille de pochettes en plastique : fond sombre, soudures
-   claires entre les pochettes, et un reflet en biais posé PAR-DESSUS la
-   carte. C'est ce reflet qui fait lire « glissée dedans » et non « posée
-   sur ». */
+   Une page est une feuille de pochettes en plastique noire, comme dans les
+   vrais classeurs à cartes : soudures claires entre les pochettes, et un
+   reflet en biais posé PAR-DESSUS la carte. C'est ce reflet qui fait lire
+   « glissée dedans » et non « posée sur ». */
 .binder-page {
   position: relative;
   padding: 10px 10px 10px 22px;
-  border-radius: 6px 12px 12px 6px;
-  background: linear-gradient(90deg, #0d0f15 0, #1a1d26 18px, #161922 100%);
-  box-shadow: inset 0 0 0 1px #2b303d, 0 12px 28px -14px rgba(0, 0, 0, 0.9);
+  border-radius: 4px 9px 9px 4px;
+  background: linear-gradient(90deg, #120c07 0, #2a1f16 18px, #241a12 100%);
+  box-shadow: inset 0 0 0 1px #4a3826, 0 12px 28px -14px rgba(0, 0, 0, 0.9);
 }
-/* Perforations côté anneaux. */
 .binder-page::before {
   content: "";
   position: absolute;
   inset: 12% auto 12% 7px;
   width: 7px;
-  background: radial-gradient(circle, #05060a 3px, transparent 3.5px) center / 7px 33.3% repeat-y;
+  background: radial-gradient(circle, #050302 3px, transparent 3.5px) center / 7px 33.3% repeat-y;
 }
 .pocket {
   position: relative;
@@ -130,8 +145,8 @@ body {
   aspect-ratio: 63 / 88;
   padding: 3.5%;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.025);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  background: rgba(255, 244, 220, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 240, 210, 0.13);
 }
 .pocket-full::after {
   content: "";
@@ -141,10 +156,25 @@ body {
   pointer-events: none;
   background: linear-gradient(
     115deg,
-    rgba(255, 255, 255, 0.16) 0,
+    rgba(255, 255, 255, 0.18) 0,
     rgba(255, 255, 255, 0.03) 28%,
     transparent 46%,
     transparent 70%,
     rgba(255, 255, 255, 0.07) 100%
   );
+}
+/* Couverture en cuir, avec ses coins de laiton. */
+.leather {
+  background-image:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0, rgba(0, 0, 0, 0.14) 9%, rgba(255, 255, 255, 0.12) 11%, transparent 15%),
+    var(--grain);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), 0 10px 20px -10px rgba(42, 26, 13, 0.8);
+}
+.leather::after {
+  content: "";
+  position: absolute;
+  inset: 5% 5% 5% 17%;
+  border: 1px solid rgba(237, 190, 85, 0.55);
+  border-radius: 3px;
+  pointer-events: none;
 }

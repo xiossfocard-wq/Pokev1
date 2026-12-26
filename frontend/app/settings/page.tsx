@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import PageHeader from "@/components/PageHeader";
+import { Button, ErrorNote, inputClass } from "@/components/ui";
 import { fetchSettings, updateSettings, type AppSettings } from "@/lib/api";
 
 export default function SettingsPage() {
@@ -39,27 +40,11 @@ export default function SettingsPage() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-ink-800 bg-ink-950/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
-          <Link href="/" className="font-display text-lg leading-none text-parchment-100">
-            Pokéradar
-          </Link>
-          <span className="text-ink-400">/</span>
-          <span className="text-sm text-parchment-100">Réglages</span>
-          <Link
-            href="/"
-            className="ml-auto rounded-md border border-ink-700 px-2.5 py-1.5 text-xs text-parchment-100 transition-colors hover:border-ember-500"
-          >
-            ← Retour au radar
-          </Link>
-        </div>
-      </header>
+      <PageHeader title="Réglages" back={{ href: "/", label: "Retour au radar" }} />
 
       <main className="mx-auto max-w-2xl px-4 pb-16 pt-6">
         {loadError && (
-          <div className="rounded-md border border-rust-500/40 bg-rust-500/10 px-3 py-2 text-xs text-rust-400">
-            Impossible de charger les réglages. [{loadError}]
-          </div>
+          <ErrorNote>Impossible de charger les réglages. [{loadError}]</ErrorNote>
         )}
 
         {!settings && !loadError && (
@@ -86,7 +71,15 @@ export default function SettingsPage() {
 
             <Section title="Alertes">
               <Field
-                label="Seuil de notification (score / 100)"
+                label="Ma carte prend de la valeur (%)"
+                hint="Une alerte part quand une de tes cartes monte ou baisse d'autant, à partir de 5 € d'écart."
+                value={settings.value_alert_percent}
+                onChange={(v) => set("value_alert_percent", v)}
+                min={5}
+                max={500}
+              />
+              <Field
+                label="Bonne affaire : score minimum (sur 100)"
                 hint="Une notification Telegram ou email part quand une annonce dépasse ce score. Les annonces au prix incertain ne dépassent jamais 60."
                 value={settings.deal_score_threshold}
                 onChange={(v) => set("deal_score_threshold", v)}
@@ -115,18 +108,12 @@ export default function SettingsPage() {
             </Section>
 
             {saveError && (
-              <div className="rounded-md border border-rust-500/40 bg-rust-500/10 px-3 py-2 text-xs text-rust-400">
-                Enregistrement impossible. [{saveError}]
-              </div>
+              <ErrorNote>Enregistrement impossible. [{saveError}]</ErrorNote>
             )}
 
-            <button
-              onClick={save}
-              disabled={saving}
-              className="rounded-md bg-ember-500 px-4 py-2.5 text-sm font-medium text-ink-950 transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
+            <Button tone="primary" onClick={save} disabled={saving}>
               {saving ? "Enregistrement…" : saved ? "Enregistré ✓" : "Enregistrer"}
-            </button>
+            </Button>
           </div>
         )}
       </main>
@@ -136,9 +123,9 @@ export default function SettingsPage() {
 
 function Section({ title, intro, children }: { title: string; intro?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-ink-700 bg-ink-800/60 p-4">
-      <h2 className="font-display text-lg text-parchment-100">{title}</h2>
-      {intro && <p className="mt-0.5 text-xs text-ink-400">{intro}</p>}
+    <section className="rounded-lg border border-line-strong bg-card p-4">
+      <h2 className="font-display text-lg text-ink">{title}</h2>
+      {intro && <p className="mt-0.5 text-sm text-ink-soft">{intro}</p>}
       <div className="mt-3 flex flex-col gap-4">{children}</div>
     </section>
   );
@@ -163,8 +150,8 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-sm text-parchment-100">{label}</span>
-      {hint && <span className="mb-1.5 block text-xs leading-relaxed text-ink-400">{hint}</span>}
+      <span className="mb-1 block font-bold text-ink">{label}</span>
+      {hint && <span className="mb-1.5 block text-sm leading-relaxed text-ink-soft">{hint}</span>}
       <input
         type="number"
         value={value}
@@ -172,7 +159,7 @@ function Field({
         max={max}
         step={step}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="tabular w-full rounded-md border border-ink-700 bg-ink-900 px-3 py-2 font-mono text-sm text-parchment-100 focus:border-ember-500 focus:outline-none"
+        className={`tabular ${inputClass}`}
       />
     </label>
   );

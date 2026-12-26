@@ -4,9 +4,9 @@ import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "re
 import Icon from "./Icon";
 
 const BUTTONS = {
-  primary: "bg-ember-500 text-ink-950 hover:bg-ember-400",
-  secondary: "border border-ink-600 text-parchment-100 hover:border-ember-500",
-  danger: "border border-rust-500/50 text-rust-400 hover:bg-rust-500/10",
+  primary: "bg-sea text-sail hover:bg-sea-light",
+  secondary: "border border-line-strong bg-card text-ink hover:border-sea hover:text-sea",
+  danger: "border border-bad/50 bg-card text-bad hover:bg-bad-light",
 };
 
 export function Button({
@@ -18,20 +18,20 @@ export function Button({
     <button
       type="button"
       {...props}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium transition-colors disabled:opacity-40 ${BUTTONS[tone]} ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-[15px] font-bold transition-colors disabled:opacity-40 ${BUTTONS[tone]} ${className}`}
     />
   );
 }
 
 export const inputClass =
-  "h-11 w-full min-w-0 rounded-md border border-ink-600 bg-ink-900 px-3 text-base text-parchment-100 placeholder:text-ink-400 focus:border-ember-500 focus:outline-none sm:text-sm";
+  "h-11 w-full min-w-0 rounded-md border border-line-strong bg-card px-3 text-base text-ink placeholder:text-ink-soft focus:border-sea focus:outline-none focus:ring-1 focus:ring-sea";
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1 block text-xs font-medium text-ink-400">{label}</span>
+      <span className="mb-1 block text-[13px] font-bold text-ink-soft">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-ink-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-ink-soft">{hint}</span>}
     </label>
   );
 }
@@ -85,8 +85,8 @@ export function Chips<T extends string>({
           onClick={() => onChange(o.value)}
           className={`h-9 shrink-0 rounded-full border px-3.5 text-sm transition-colors ${
             o.value === value
-              ? "border-ember-500 bg-ember-500 font-medium text-ink-950"
-              : "border-ink-600 text-ink-400 hover:text-parchment-100"
+              ? "border-sea bg-sea font-bold text-sail"
+              : "border-line-strong bg-card text-ink-soft hover:text-ink"
           }`}
         >
           {o.label}
@@ -111,7 +111,7 @@ export function SearchInput({
 }) {
   return (
     <div className="relative min-w-0 flex-1">
-      <Icon name="search" className="pointer-events-none absolute left-3.5 top-3 h-5 w-5 text-ink-400" />
+      <Icon name="search" className="pointer-events-none absolute left-3.5 top-3 h-5 w-5 text-ink-soft" />
       <input
         type="search"
         value={value}
@@ -127,7 +127,7 @@ export function SearchInput({
 
 export function ErrorNote({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="rounded-md border border-rust-500/40 bg-rust-500/10 px-3 py-2 text-sm text-rust-400">
+    <p role="alert" className="rounded-md border border-bad/40 bg-bad-light px-3 py-2 text-[15px] font-medium text-bad">
       {children}
     </p>
   );
@@ -136,8 +136,8 @@ export function ErrorNote({ children }: { children: ReactNode }) {
 export function EmptyState({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mx-auto max-w-sm py-14 text-center">
-      <h2 className="font-display text-xl text-parchment-100">{title}</h2>
-      <p className="mt-2 text-sm leading-relaxed text-ink-400">{children}</p>
+      <h2 className="font-display text-xl text-ink">{title}</h2>
+      <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">{children}</p>
       {actions && <div className="mt-5 flex flex-wrap justify-center gap-2">{actions}</div>}
     </div>
   );
@@ -147,8 +147,8 @@ export function EmptyState({ title, children, actions }: { title: string; childr
 export function Waking() {
   return (
     <div className="py-14 text-center" role="status">
-      <span className="live-dot mx-auto block h-2.5 w-2.5 rounded-full bg-moss-400" />
-      <p className="mt-4 text-sm text-ink-400">Chargement. Le serveur peut mettre une minute à se réveiller.</p>
+      <span className="live-dot mx-auto block h-2.5 w-2.5 rounded-full bg-good" />
+      <p className="mt-4 text-[15px] text-ink-soft">Chargement. Le serveur peut mettre une minute à se réveiller.</p>
     </div>
   );
 }
@@ -182,13 +182,13 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       className="sheet"
     >
       <div className="flex max-h-[92dvh] flex-col">
-        <div className="flex items-center gap-3 border-b border-ink-700 py-2 pl-4 pr-2">
-          <h2 className="min-w-0 flex-1 truncate font-display text-lg text-parchment-100">{title}</h2>
+        <div className="flex items-center gap-3 border-b border-line py-2 pl-4 pr-2">
+          <h2 className="min-w-0 flex-1 truncate font-display text-lg text-ink">{title}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-ink-400 hover:text-parchment-100"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-ink-soft hover:text-ink"
           >
             <Icon name="close" />
           </button>

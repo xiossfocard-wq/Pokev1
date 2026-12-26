@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import {
-  CONDITIONS, LANGUAGES, VARIANTS,
-  type Card, type CollectionItem, type Condition, type NewItem, type Variant,
+  CONDITIONS, LANGUAGES,
+  type Card, type CollectionItem, type Condition, type NewItem,
 } from "@/lib/collection";
 import { eur, parseEur } from "@/lib/format";
 import { Button, Field, inputClass, Select } from "./ui";
@@ -27,9 +27,8 @@ export default function ItemForm({
   onCancel: () => void;
 }) {
   const [quantity, setQuantity] = useState(item?.quantity ?? 1);
-  const [variant, setVariant] = useState<Variant>(item?.variant ?? "normal");
   const [condition, setCondition] = useState<Condition>(item?.condition ?? "NM");
-  const [language, setLanguage] = useState(item?.language ?? "fr");
+  const [language, setLanguage] = useState(item?.language ?? card.set.language);
   const [paid, setPaid] = useState(asInput(item?.purchase_price_eur));
   const [manual, setManual] = useState(asInput(item?.manual_value_eur));
   const [notes, setNotes] = useState(item?.notes ?? "");
@@ -40,12 +39,12 @@ export default function ItemForm({
 
   return (
     <form
-      className="space-y-3 rounded-lg border border-ink-700 bg-ink-800/50 p-3"
+      className="space-y-3 rounded-lg border border-line bg-card p-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (paidValue === undefined || manualValue === undefined) return;
         onSubmit({
-          quantity, variant, condition, language,
+          quantity, condition, language,
           purchase_price_eur: paidValue,
           manual_value_eur: manualValue,
           notes: notes.trim() || null,
@@ -53,9 +52,9 @@ export default function ItemForm({
       }}
     >
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <span className="mb-1 block text-xs font-medium text-ink-400">Quantité</span>
-          <div className="flex h-11 items-center justify-between rounded-md border border-ink-600 bg-ink-900">
+        <div className="col-span-2">
+          <span className="mb-1 block text-[13px] font-bold text-ink-soft">Quantité</span>
+          <div className="flex h-11 items-center justify-between rounded-md border border-line-strong bg-card">
             <button
               type="button"
               aria-label="Un de moins"
@@ -80,10 +79,7 @@ export default function ItemForm({
         <Field label="État">
           <Select value={condition} options={CONDITIONS} onChange={setCondition} />
         </Field>
-        <Field label="Version">
-          <Select value={variant} options={VARIANTS} onChange={setVariant} />
-        </Field>
-        <Field label="Langue">
+        <Field label="Langue" hint={card.set.language === "en" ? "Jamais sortie en français" : undefined}>
           <Select value={language} options={LANGUAGES} onChange={setLanguage} />
         </Field>
         <Field label="Payée (€ l'unité)">
@@ -105,8 +101,8 @@ export default function ItemForm({
           />
         </Field>
       </div>
-      <p className="text-xs text-ink-400">
-        Valeur imposée : pour une carte gradée ou une 1ère édition, que le prix du marché ne reflète pas.
+      <p className="text-xs text-ink-soft">
+        Valeur imposée : pour une carte gradée, dédicacée ou abîmée, que le prix du marché ne reflète pas.
       </p>
       <Field label="Note">
         <input
@@ -117,7 +113,7 @@ export default function ItemForm({
           className={inputClass}
         />
       </Field>
-      {invalid && <p className="text-xs text-rust-400">Écris un montant simple, par exemple 12,50.</p>}
+      {invalid && <p className="text-xs text-bad">Écris un montant simple, par exemple 12,50.</p>}
       <div className="flex gap-2">
         <Button onClick={onCancel} className="flex-1">Annuler</Button>
         <Button type="submit" tone="primary" disabled={busy || invalid} className="flex-1">

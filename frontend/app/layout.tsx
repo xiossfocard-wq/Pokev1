@@ -1,33 +1,32 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
+import { Alegreya_Sans, Rye } from "next/font/google";
 import AccessGate from "@/components/AccessGate";
 import AppNav from "@/components/AppNav";
 import Toaster from "@/components/Toaster";
 import "./globals.css";
 
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  variable: "--font-display",
-  weight: ["500", "600"],
+const display = Rye({ subsets: ["latin", "latin-ext"], variable: "--font-display", weight: "400" });
+const body = Alegreya_Sans({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-body",
+  weight: ["400", "500", "700", "800"],
 });
-const inter = Inter({ subsets: ["latin"], variable: "--font-body" });
-const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
-  title: "Le Pokéradar à Pépites",
+  title: "Berry",
   description:
-    "Ta collection de cartes Pokémon, tes classeurs, tes recherches et tes ventes, avec un radar des bonnes affaires Vinted et eBay.",
-  appleWebApp: { capable: true, title: "Pokéradar", statusBarStyle: "black-translucent" },
+    "Ta collection de cartes One Piece, tes classeurs, tes recherches et tes ventes, avec un radar des bonnes affaires Vinted.",
+  appleWebApp: { capable: true, title: "Berry", statusBarStyle: "black-translucent" },
 };
 
-export const viewport: Viewport = { themeColor: "#0b0d12", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#0D3245", viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="fr">
-      <body className={`${fraunces.variable} ${inter.variable} ${jetbrainsMono.variable} font-body`}>
+      <body className={`${display.variable} ${body.variable} font-body`}>
         <AppNav />
-        <div className="pb-20 md:pb-0 md:pl-[88px]">{children}</div>
+        <div className="pb-20 md:pb-0 md:pl-[96px]">{children}</div>
         <Toaster />
         <AccessGate />
       </body>

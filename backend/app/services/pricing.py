@@ -67,7 +67,9 @@ def find_price(db: Session, title: str, description: str = "", asked: Optional[f
         "price_low_eur": min(recent) if recent else None,
         "price_high_eur": max(recent) if recent else None,
         "variation_7d_eur": round(card.price_eur - card.avg7_eur, 2) if card.avg7_eur else None,
-        "rarity": RARITY_LABELS.get(card.rarity, card.rarity) + label,
+        # « SP » est a la fois une rarete et une version : une fois suffit.
+        "rarity": label[2:] if card.rarity in ("SP", "TR") and label
+        else RARITY_LABELS.get(card.rarity, card.rarity) + label,
         "series_name": card.set.name,
         "matched_card": card.name,
         "matched_code": card.code,

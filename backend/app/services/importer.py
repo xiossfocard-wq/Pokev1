@@ -74,6 +74,10 @@ _LANGUAGES = (
 )
 
 
+# Le fichier dit lui-meme que c'est la version ordinaire : rien a verifier.
+_PLAIN = re.compile(r"\b(normale?|regular|standard)\b")
+
+
 def _number(raw: str) -> Optional[float]:
     """« 1 234,50 € », « $3.20 » -> nombre. None si ce n'en est pas un."""
     cleaned = re.sub(r"[^\d,.]", "", raw or "")
@@ -195,7 +199,7 @@ def _choose(row: dict, cards: List[CatalogCard]) -> tuple:
     normal = next((c for c in pool if c.version == "normale"), pool[0])
     if version:
         return normal, "version introuvable, la normale est proposée"
-    if len(cards) == 1:
+    if len(cards) == 1 or _PLAIN.search(plain(row["hint"])):
         return normal, None
 
     market = row.get("market")
