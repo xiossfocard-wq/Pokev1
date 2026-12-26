@@ -1,23 +1,22 @@
 """Catalogue, collection, classeurs et recherches : tout ce qui est a toi."""
-from typing import Literal, Optional
+from typing import List, Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import nullslast
 from sqlalchemy.orm import Session, joinedload
 
-from app.collectors.tcgdex import DIGITAL_SERIES
 from app.config import settings
 from app.core.access import require_access
-from app.database import SessionLocal, get_db
+from app.database import get_db
 from app.models import (
     Binder, BinderSlot, CatalogCard, CatalogSet, CollectionItem, CollectionSale, WishlistEntry,
 )
-from app.services import binders, catalog, collection, wishlist
+from app.notifications import is_configured
+from app.services import binders, catalog, collection, importer, movers, wishlist
+from app.settings_service import load_app_settings
 
 router = APIRouter(prefix="/api", tags=["collection"], dependencies=[Depends(require_access)])
 
-Variant = Literal[collection.VARIANTS]
 Condition = Literal[collection.CONDITIONS]
 Language = Literal[collection.LANGUAGES]
 Money = Optional[float]
@@ -27,7 +26,6 @@ MAX_POSITION = 5_000
 
 class ItemIn(BaseModel):
     card_id: str
-    variant: Variant = "normal"
     condition: Condition = "NM"
     language: Language = "fr"
     quantity: int = Field(1, ge=1, le=999)
@@ -38,7 +36,6 @@ class ItemIn(BaseModel):
 
 class ItemPatch(BaseModel):
     """Seuls les champs envoyes sont modifies ; `null` efface un prix."""
-    variant: Optional[Variant] = None
     condition: Optional[Condition] = None
     language: Optional[Language] = None
     quantity: Optional[int] = Field(None, ge=1, le=999)
@@ -64,30 +61,46 @@ class SaleIn(BaseModel):
     platform: Optional[str] = Field(None, max_length=32)
 
 
+class PreviewIn(BaseModel):
+    csv: str = Field(min_length=1, max_length=5_000_000)
+
+
+class ImportRow(ItemIn):
+    for_sale: bool = False
+    asking_price_eur: Money = Field(None, ge=0, le=MAX_PRICE)
+
+
 class ImportIn(BaseModel):
-    csv: str = Field(max_length=5_000_000)
+    rows: List[ImportRow] = Field(max_length=importer.MAX_ROWS)
 
 
 class BinderIn(BaseModel):
     name: str = Field(min_length=1, max_length=128)
-    color: str = Field("ember", max_length=16)
-    kind: Literal["free", "set"] = "free"
+    color: str = Field("mer", max_length=16)
+    kind: Literal["free", "set", "auto"] = "free"
     set_id: Optional[str] = None
-    include_secret: bool = True
+    include_versions: bool = True
+    rule: Optional[Literal[binders.RULES]] = None
+    rule_value: Optional[str] = Field(None, max_length=256)
     pockets: Literal[4, 9, 12] = 9
 
 
 class BinderPatch(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=128)
     color: Optional[str] = Field(None, max_length=16)
-    include_secret: Optional[bool] = None
+    include_versions: Optional[bool] = None
     pockets: Optional[Literal[4, 9, 12]] = None
 
 
 class SlotIn(BaseModel):
     position: int = Field(ge=0, le=MAX_POSITION)
     card_id: str
-    variant: Variant = "normal"
+
+
+class FillIn(BaseModel):
+    order: Literal["set", "value", "name"] = "set"
+    rule: Optional[Literal[binders.RULES]] = None
+    rule_value: Optional[str] = Field(None, max_length=256)
 
 
 class MoveIn(BaseModel):
@@ -111,18 +124,13 @@ def _get(db: Session, model, key, label: str):
     return row
 
 
-def _price_card(card_id: str) -> None:
-    db = SessionLocal()
-    try:
-        catalog.refresh_prices(db, [card_id])
-    finally:
-        db.close()
-
-
-def _price_later(tasks: BackgroundTasks, card: CatalogCard) -> None:
-    """Une carte ajoutee avant que son prix soit connu passe devant la file."""
-    if card.price_checked_at is None and settings.catalog_sync_enabled:
-        tasks.add_task(_price_card, card.id)
+def _with_ownership(db: Session, cards: list) -> list:
+    owned = collection.owned_by_card(db)
+    wished = {row[0] for row in db.query(WishlistEntry.card_id)}
+    return [
+        {**catalog.card_to_dict(c), "owned": owned.get(c.id, 0), "wished": c.id in wished}
+        for c in cards
+    ]
 
 
 # --------------------------------------------------------------------------
@@ -132,63 +140,47 @@ def _price_later(tasks: BackgroundTasks, card: CatalogCard) -> None:
 @router.get("/catalog/sets")
 def list_sets(db: Session = Depends(get_db)):
     owned = collection.owned_by_set(db)
-    rows = db.query(CatalogSet).order_by(nullslast(CatalogSet.release_date.desc()), CatalogSet.name)
+    covers = catalog.set_covers(db)
+    rows = db.query(CatalogSet).order_by(CatalogSet.position, CatalogSet.id)
     return {
         "status": catalog.catalog_status(db),
         "sets": [
-            {**catalog.set_to_dict(row), "owned_count": owned.get(row.id, 0)}
+            {**catalog.set_to_dict(row), "owned_count": owned.get(row.id, 0), "cover": covers.get(row.id)}
             for row in rows
-            if row.series_id not in DIGITAL_SERIES and row.cards_synced_at is not None
         ],
     }
 
 
 @router.get("/catalog/sets/{set_id}")
-def get_set(set_id: str, tasks: BackgroundTasks, db: Session = Depends(get_db)):
+def get_set(set_id: str, db: Session = Depends(get_db)):
     card_set = _get(db, CatalogSet, set_id, "Extension")
-    if card_set.cards_synced_at is None and settings.catalog_sync_enabled:
-        catalog.sync_set(db, set_id)
-    if settings.catalog_sync_enabled:
-        stale = catalog.start_set_pricing(db, set_id)
-        if stale:
-            tasks.add_task(catalog.run_set_pricing, set_id, stale)
-
     cards = (
         db.query(CatalogCard).options(joinedload(CatalogCard.set)).filter_by(set_id=set_id).all()
     )
-    owned = collection.owned_by_card(db)
-    wished = {row[0] for row in db.query(WishlistEntry.card_id)}
     return {
         **catalog.set_to_dict(card_set),
-        "refreshing_prices": catalog.is_pricing(set_id),
-        "cards": [
-            {**catalog.card_to_dict(c), "owned": owned.get(c.id, 0), "wished": c.id in wished}
-            for c in sorted(cards, key=catalog.sort_key)
-        ],
+        "cards": _with_ownership(db, sorted(cards, key=catalog.in_set_order)),
     }
 
 
 @router.get("/catalog/search")
 def search(q: str = Query(min_length=1, max_length=100), db: Session = Depends(get_db)):
-    owned = collection.owned_by_card(db)
-    wished = {row[0] for row in db.query(WishlistEntry.card_id)}
-    return [
-        {**catalog.card_to_dict(c), "owned": owned.get(c.id, 0), "wished": c.id in wished}
-        for c in catalog.search_cards(db, q)
-    ]
+    return _with_ownership(db, catalog.search_cards(db, q))
 
 
 @router.get("/catalog/cards/{card_id}")
-def get_card(card_id: str, tasks: BackgroundTasks, db: Session = Depends(get_db)):
+def get_card(card_id: str, db: Session = Depends(get_db)):
     card = _get(db, CatalogCard, card_id, "Carte")
-    _price_later(tasks, card)
     items = (
         db.query(CollectionItem).filter_by(card_id=card_id).order_by(CollectionItem.id).all()
     )
     entry = db.query(WishlistEntry).filter_by(card_id=card_id).first()
+    versions = catalog.versions_of(db, [card.code])[card.code]
     return {
         **catalog.card_to_dict(card),
         "items": [collection.item_to_dict(i) for i in items],
+        "place": binders.Shelf(db).places().get(card_id) if items else None,
+        "versions": _with_ownership(db, [c for c in versions if c.id != card.id]),
         "wish": {"id": entry.id, "max_price_eur": entry.max_price_eur} if entry else None,
         "offers": [wishlist.offer_to_dict(l) for l in wishlist.offers_for(db, card)],
         "search_query": wishlist.hunt_query(card),
@@ -201,29 +193,34 @@ def get_card(card_id: str, tasks: BackgroundTasks, db: Session = Depends(get_db)
 
 @router.get("/collection")
 def get_collection(db: Session = Depends(get_db)):
-    items = collection.load_items(db)
+    shelf = binders.Shelf(db)
+    summary = collection.summarize(shelf.items)
+    collection.record_value(db, summary)
+    places = shelf.places()
     return {
         "protected": bool(settings.access_code),
-        "summary": collection.summarize(items),
-        "items": [collection.item_to_dict(i) for i in items],
+        "summary": summary,
+        "history": collection.value_history(db),
+        "movers": movers.movers(shelf.items, load_app_settings(db)["value_alert_percent"]),
+        "items": [
+            {**collection.item_to_dict(i), "place": places.get(i.card_id)} for i in shelf.items
+        ],
     }
 
 
 @router.post("/collection", status_code=201)
-def add_to_collection(body: ItemIn, tasks: BackgroundTasks, db: Session = Depends(get_db)):
+def add_to_collection(body: ItemIn, db: Session = Depends(get_db)):
     fields = body.model_dump()
     card = _get(db, CatalogCard, fields.pop("card_id"), "Carte")
-    _price_later(tasks, card)
     return collection.item_to_dict(collection.add_item(db, card, **fields))
 
 
 @router.post("/collection/quick")
-def quick_add(body: QuickIn, tasks: BackgroundTasks, db: Session = Depends(get_db)):
+def quick_add(body: QuickIn, db: Session = Depends(get_db)):
     """Ajout ou retrait en un geste depuis la grille d'une extension."""
     card = _get(db, CatalogCard, body.card_id, "Carte")
     if body.delta > 0:
         collection.add_item(db, card)
-        _price_later(tasks, card)
     else:
         collection.remove_one(db, card.id)
     return {"card_id": card.id, "owned": collection.owned_by_card(db).get(card.id, 0)}
@@ -237,12 +234,19 @@ def export_collection(db: Session = Depends(get_db)):
     return Response(content, media_type="text/csv; charset=utf-8")
 
 
-@router.post("/collection/import")
-def import_collection(body: ImportIn, db: Session = Depends(get_db)):
+@router.post("/collection/import/preview")
+def preview_import(body: PreviewIn, db: Session = Depends(get_db)):
+    """Lit un fichier et propose une carte par ligne, sans rien enregistrer."""
     try:
-        return collection.import_csv(db, body.csv)
+        return importer.preview(db, body.csv)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/collection/import")
+def import_collection(body: ImportIn, db: Session = Depends(get_db)):
+    """Enregistre les lignes validees a l'ecran."""
+    return {"added": collection.add_many(db, [row.model_dump() for row in body.rows])}
 
 
 @router.get("/collection/sales")
@@ -318,6 +322,13 @@ def create_binder(body: BinderIn, db: Session = Depends(get_db)):
         _get(db, CatalogSet, body.set_id, "Extension")
     else:
         body.set_id = None
+    if body.kind == "auto":
+        if body.rule is None or (body.rule != "rares" and not body.rule_value):
+            raise HTTPException(status_code=400, detail="Choisis ce que ce classeur doit contenir.")
+    else:
+        body.rule = None
+    if body.rule in (None, "rares"):
+        body.rule_value = None
     binder = Binder(**body.model_dump())
     db.add(binder)
     db.commit()
@@ -328,8 +339,14 @@ def create_binder(body: BinderIn, db: Session = Depends(get_db)):
 def list_unfiled(everything: bool = False, db: Session = Depends(get_db)):
     """Cartes a ranger ; avec `everything`, toutes les cartes possedees."""
     shelf = binders.Shelf(db)
-    copies = list(shelf.quantity) if everything else shelf.unfiled()
-    return [shelf.copy_to_dict(copy) for copy in copies]
+    card_ids = list(shelf.quantity) if everything else shelf.unfiled()
+    return [shelf.card_entry(card_id) for card_id in card_ids]
+
+
+@router.get("/binders/suggestions")
+def binder_suggestions(db: Session = Depends(get_db)):
+    """Personnages et couleurs de ta collection, les plus presents d'abord."""
+    return binders.Shelf(db).suggestions()
 
 
 @router.get("/binders/{binder_id}")
@@ -363,7 +380,7 @@ def _free_binder(db: Session, binder_id: int) -> Binder:
     if binder.kind != "free":
         raise HTTPException(
             status_code=400,
-            detail="Un classeur d'extension se remplit tout seul depuis ta collection.",
+            detail="Ce classeur se remplit tout seul depuis ta collection.",
         )
     return binder
 
@@ -372,7 +389,7 @@ def _free_binder(db: Session, binder_id: int) -> Binder:
 def put_slot(binder_id: int, body: SlotIn, db: Session = Depends(get_db)):
     binder = _free_binder(db, binder_id)
     _get(db, CatalogCard, body.card_id, "Carte")
-    binders.place(db, binder, body.position, body.card_id, body.variant)
+    binders.place(db, binder, body.position, body.card_id)
 
 
 @router.delete("/binders/{binder_id}/slots/{position}", status_code=204)
@@ -388,10 +405,9 @@ def move_slot(binder_id: int, body: MoveIn, db: Session = Depends(get_db)):
 
 
 @router.post("/binders/{binder_id}/fill")
-def fill_binder(
-    binder_id: int, order: Literal["set", "value", "name"] = "set", db: Session = Depends(get_db),
-):
-    return {"placed": binders.fill(db, _free_binder(db, binder_id), order)}
+def fill_binder(binder_id: int, body: FillIn, db: Session = Depends(get_db)):
+    binder = _free_binder(db, binder_id)
+    return {"placed": binders.fill(db, binder, body.order, body.rule, body.rule_value)}
 
 
 # --------------------------------------------------------------------------
@@ -401,16 +417,13 @@ def fill_binder(
 @router.get("/wishlist")
 def list_wishlist(db: Session = Depends(get_db)):
     return {
-        "alerts_enabled": bool(
-            (settings.telegram_bot_token and settings.telegram_chat_id)
-            or (settings.smtp_host and settings.notification_email_to)
-        ),
+        "alerts_enabled": is_configured(),
         "entries": [wishlist.entry_to_dict(db, e) for e in wishlist.load_entries(db)],
     }
 
 
 @router.post("/wishlist", status_code=201)
-def add_wish(body: WishIn, tasks: BackgroundTasks, db: Session = Depends(get_db)):
+def add_wish(body: WishIn, db: Session = Depends(get_db)):
     card = _get(db, CatalogCard, body.card_id, "Carte")
     entry = db.query(WishlistEntry).filter_by(card_id=card.id).first()
     if entry is None:
@@ -418,7 +431,6 @@ def add_wish(body: WishIn, tasks: BackgroundTasks, db: Session = Depends(get_db)
         db.add(entry)
     entry.max_price_eur = body.max_price_eur
     db.commit()
-    _price_later(tasks, card)
     return {"id": entry.id, "max_price_eur": entry.max_price_eur}
 
 

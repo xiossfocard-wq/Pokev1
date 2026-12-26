@@ -9,13 +9,13 @@ gérer les négations simples les plus fréquentes, mais ça reste imparfait,
 d'où le poids modéré donné à ce signal dans le score final).
 
 Échelle d'état détectée (recherche faite le 04/08/2026) : le marché de la
-carte à l'unité (Cardmarket, TCGplayer, eBay, communauté FR) utilise une
+carte à l'unité (Cardmarket, TCGplayer, communauté FR) utilise une
 échelle standard, du meilleur au pire : NM (Near Mint / quasi neuf) > LP
 (Lightly Played / légers défauts) > MP (Moderately Played / état moyen) >
 HP (Heavily Played / très usée) > DMG (Damaged / endommagée). C'est
 différent du grading professionnel numérique (PSA/BGS/CGC 1-10), qui
 s'applique à une carte déjà scellée dans un boîtier certifié — la plupart
-des annonces d'occasion sur Vinted/eBay utilisent l'échelle NM/LP/MP/HP,
+des annonces d'occasion sur Vinted utilisent l'échelle NM/LP/MP/HP,
 pas une note PSA.
 """
 import re

@@ -24,11 +24,11 @@ fetch web, PAS depuis ce conteneur qui n'a pas d'accès réseau sortant) :
   la protection anti-bot (Datadome) même pour une requête ponctuelle et
   bien formée : on ne l'utilise donc PAS.
 - Les pages HTML "humaines" du catalogue (ex:
-  https://www.vinted.fr/brand/191646-pokemon?catalog[]=1502 — 1502 étant
+  https://www.vinted.fr/catalog/4875?search_text=one+piece — 4875 étant
   l'ID catégorie "Cartes à collectionner à l'unité") répondent normalement
   et affichent bien les annonces (prix, état, vendeur...). C'est donc cette
   famille d'URL "catalogue humain" qui est utilisée ci-dessous, combinée à
-  `search_text` pour filtrer sur "carte pokemon".
+  `search_text` pour filtrer sur "one piece".
 - Le contenu exact du JSON embarqué (__NEXT_DATA__ / __NUXT__) n'a en
   revanche pas pu être inspecté brut (le fetch de vérification renvoie du
   texte déjà extrait/converti, pas le HTML source), donc la fonction
@@ -38,6 +38,7 @@ fetch web, PAS depuis ce conteneur qui n'a pas d'accès réseau sortant) :
 - Les ID de catégorie/marque Vinted peuvent changer : à revérifier
   ponctuellement si le scraper cesse de remonter des résultats.
 """
+import html
 import json
 import logging
 import random
@@ -74,9 +75,9 @@ _JSON_BLOB_PATTERNS = [
 ]
 
 # Chaque annonce sur la page catalogue est un <a href="/items/{id}-{slug}">
-# avec un attribut title="{titre}, Marque: Pokémon, État: {état}, {prix} €,
+# avec un attribut title="{titre}, Marque: {marque}, État: {état}, {prix} €,
 # {prix avec protection acheteur} €" — confirmé sur un vrai échantillon prod
-# le 04/08/2026. La photo associée est un <img> voisin partageant le même id
+# le 04/08/2026. La marque est facultative : un vendeur sur deux l'oublie. La photo associée est un <img> voisin partageant le même id
 # dans son data-testid.
 _ITEM_LINK_PATTERN = re.compile(
     r'<a\s+href="(/items/(\d+)-[^"?]*)[^"]*"[^>]*'
@@ -86,21 +87,17 @@ _ITEM_IMAGE_PATTERN = re.compile(
     r'<img\s+src="([^"]+)"[^>]*data-testid="product-item-id-(\d+)--image--img"'
 )
 _PRICE_IN_TITLE_PATTERN = re.compile(r'(\d+[.,]\d{2})\s*€')
+_TITLE_END_PATTERN = re.compile(r",\s*(?:Marque\s*:|État\s*:|Taille\s*:|\d+[.,]\d{2}\s*€)")
 _CONDITION_IN_TITLE_PATTERN = re.compile(r'État:\s*([^,]+)')
 
 CONSECUTIVE_BLOCK_THRESHOLD = 3   # après ce nb de 403/429 d'affilée, on met en pause
 COOLDOWN_SECONDS_AFTER_BLOCK = 30 * 60
 
-# Catégorie Vinted FR "Cartes à collectionner à l'unité". Historique : une
-# première valeur (1502) s'est révélée incorrecte lors du tout premier essai
-# en production (03/08/2026). Reconfirmée le 04/08/2026 via plusieurs pages
-# réelles trouvées par recherche web (ex:
-# vinted.fr/catalog/4874-carduri-de-tranzactionare/brand/191646-pokemon pour
-# la catégorie parente "Trading cards" = 4874) : la sous-catégorie "cartes à
-# l'unité" (par opposition aux lots) est 4875. À revérifier si le scraper
-# cesse à nouveau de remonter des résultats pertinents.
+# Catégorie Vinted FR "Cartes à collectionner à l'unité", confirmée le
+# 04/08/2026. À revérifier si le scraper cesse de remonter des résultats.
+# Pas de filtre par marque : beaucoup de vendeurs ne la renseignent pas, et
+# c'est le texte cherché qui cible One Piece.
 TRADING_CARDS_SINGLES_CATALOG_ID = 4875
-POKEMON_BRAND_ID = 191646
 
 
 @dataclass
@@ -201,9 +198,9 @@ class VintedScraper:
         return resp
 
     @staticmethod
-    def _extract_json_blob(html: str) -> Optional[dict]:
+    def _extract_json_blob(page: str) -> Optional[dict]:
         for pattern in _JSON_BLOB_PATTERNS:
-            match = pattern.search(html)
+            match = pattern.search(page)
             if not match:
                 continue
             raw = match.group(1).strip()
@@ -233,9 +230,9 @@ class VintedScraper:
                 found.extend(VintedScraper._walk_for_items(value))
         return found
 
-    def diagnostic_fetch(self, search_text: str = "carte pokemon") -> dict:
+    def diagnostic_fetch(self, search_text: str = "one piece") -> dict:
         """
-        Fait exactement la même requête que search_pokemon_listings, mais
+        Fait exactement la même requête que search_listings, mais
         retourne des infos de diagnostic au lieu d'essayer de parser des
         annonces. Utilisé via GET /api/admin/debug-vinted quand l'extraction
         échoue en prod, pour obtenir un vrai échantillon de HTML sans avoir
@@ -257,26 +254,26 @@ class VintedScraper:
                 "url_tentee": f"{self.base_url}{path}",
             }
 
-        html = resp.text
+        page = resp.text
 
         def sample_around(needle: str, before: int = 150, after: int = 900, occurrence: int = 0):
-            positions = [m.start() for m in re.finditer(re.escape(needle), html)]
+            positions = [m.start() for m in re.finditer(re.escape(needle), page)]
             if len(positions) <= occurrence:
                 return None
             idx = positions[occurrence]
-            return html[max(0, idx - before): idx + after]
+            return page[max(0, idx - before): idx + after]
 
-        items_positions = [m.start() for m in re.finditer(r'"/items/\d+', html)]
+        items_positions = [m.start() for m in re.finditer(r'"/items/\d+', page)]
 
         return {
             "ok": True,
             "status_code": resp.status_code,
             "url_tentee": f"{self.base_url}{path}",
-            "html_length": len(html),
-            "contains___NEXT_DATA__": "__NEXT_DATA__" in html,
-            "contains___NUXT__": "__NUXT__" in html,
-            "script_tag_count": html.count("<script"),
-            "application_json_script_count": html.count('type="application/json"'),
+            "html_length": len(page),
+            "contains___NEXT_DATA__": "__NEXT_DATA__" in page,
+            "contains___NUXT__": "__NUXT__" in page,
+            "script_tag_count": page.count("<script"),
+            "application_json_script_count": page.count('type="application/json"'),
             "items_link_count": len(items_positions),
             "sample_around_first_items_link": sample_around('"/items/', occurrence=0),
             "sample_around_second_items_link": sample_around('"/items/', occurrence=1),
@@ -284,7 +281,7 @@ class VintedScraper:
         }
 
     @classmethod
-    def _parse_catalog_html(cls, html: str) -> list:
+    def _parse_catalog_html(cls, page: str) -> list:
         """
         Extrait les annonces directement depuis le HTML de la page
         catalogue (voir constantes _ITEM_LINK_PATTERN / _ITEM_IMAGE_PATTERN
@@ -294,13 +291,13 @@ class VintedScraper:
         avec d'autres occurrences du même id ailleurs sur la page).
         """
         images_by_id = {}
-        for match in _ITEM_IMAGE_PATTERN.finditer(html):
+        for match in _ITEM_IMAGE_PATTERN.finditer(page):
             src, item_id = match.groups()
             images_by_id.setdefault(item_id, src)
 
         listings = []
         seen_ids = set()
-        for match in _ITEM_LINK_PATTERN.finditer(html):
+        for match in _ITEM_LINK_PATTERN.finditer(page):
             href, item_id, title_attr = match.groups()
             if item_id in seen_ids:
                 continue
@@ -330,15 +327,16 @@ class VintedScraper:
     def _parse_title_attr(title_attr: str) -> Optional[dict]:
         """
         title_attr ressemble à :
-        "Magicarpe FR 19/98 - Excellent, Marque: Pokémon, État: Très bon état, 2.99 €, 3.84 €"
-        Le titre peut être générique ("Pokémon" tout seul) si le vendeur n'a
-        pas mis de titre descriptif — on garde quand même l'annonce, le
-        matching de carte (card_matcher.py) et l'OCR photo serviront de
-        filet de rattrapage dans ce cas.
+        "Luffy OP09-119 SEC - Excellent, Marque: Bandai, État: Très bon état, 2.99 €, 3.84 €"
+        Le titre peut être générique ("One Piece" tout seul) si le vendeur n'a
+        pas mis de titre descriptif — on garde quand même l'annonce, la
+        lecture des photos servira de filet de rattrapage.
         """
-        if ", Marque:" not in title_attr:
+        title_attr = html.unescape(title_attr)
+        end = _TITLE_END_PATTERN.search(title_attr)
+        if end is None:
             return None
-        title = title_attr.split(", Marque:")[0].strip()
+        title = title_attr[:end.start()].strip()
         if not title:
             return None
 
@@ -369,16 +367,15 @@ class VintedScraper:
         return (
             f"/catalog/{TRADING_CARDS_SINGLES_CATALOG_ID}"
             f"?search_text={requests.utils.quote(search_text)}"
-            f"&brand_ids[]={POKEMON_BRAND_ID}"
             f"&order={sort_order}"
         )
 
-    def search_pokemon_listings(
-        self, search_text: str = "carte pokemon", per_page: int = 48, sort_order: str = "newest_first"
+    def search_listings(
+        self, search_text: str = "one piece", per_page: int = 48, sort_order: str = "newest_first"
     ) -> list:
         """
         Récupère les annonces du catalogue de recherche Vinted pour les
-        cartes Pokémon, via parsing HTML direct (_parse_catalog_html).
+        cartes One Piece, via parsing HTML direct (_parse_catalog_html).
         Retourne une liste vide (avec log d'avertissement) si rien n'est
         extrait plutôt que de faire planter le pipeline.
 

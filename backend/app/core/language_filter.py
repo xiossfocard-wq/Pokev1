@@ -8,26 +8,14 @@ langue quand la carte est française — c'est l'implicite. Exiger un mot
 « français » explicite exclurait donc à tort la majorité des annonces
 réellement françaises.
 
-Ce qui a changé le 25/08/2026
------------------------------
-La version précédente ne repérait qu'une déclaration explicite de langue
-(« japonaise », « english »...) ou un alphabet non latin. Sur 500 annonces
-réelles de la prod, elle laissait passer une grande partie des annonces
-étrangères, car les vendeurs ne déclarent pas leur langue — ils écrivent
-simplement dans leur langue :
+Les vendeurs étrangers ne déclarent pas leur langue : ils écrivent simplement
+dans la leur (« Einzelkarte », « Carta », « kaart »). D'où plusieurs familles
+de signaux, combinées plutôt qu'un veto au premier mot croisé : un veto sur
+un mot ambigu comme « card » rejetterait des annonces françaises tout à fait
+valables, d'autant que le jeu s'appelle « One Piece Card Game » en France.
 
-- une trentaine d'annonces « Pokémon Karte <nom> Einzelkarte Sammelkarte »
-  (allemand) ;
-- une dizaine d'annonces italiennes (« Carta Pokemon », « promozionale »,
-  « evoluzioni prismatiche ») ;
-- des annonces néerlandaises (« graad 9.5 », « kaart ») ;
-- et surtout des cartes anglaises reconnaissables au seul nom du Pokémon :
-  « Charizard », « Gengar », « Psyduck », « Snorlax »... Une carte
-  française s'appelle Dracaufeu, Ectoplasma, Psykokwak, Ronflex.
-
-D'où trois familles de signaux, combinées par un petit score plutôt que
-par un veto au premier mot croisé (un veto sur un mot ambigu comme « card »
-rejetterait des annonces françaises tout à fait valables).
+Les noms de personnages ne servent pas d'indice : Luffy, Nami ou Shanks
+s'écrivent pareil dans toutes les langues.
 
 Aucune clé API n'est nécessaire : tout est lexical et tourne en local.
 """
@@ -70,16 +58,12 @@ _EXPLICIT_LANGUAGE = {
 _STRONG_FOREIGN_MARKERS = {
     "de": ["karte", "karten", "einzelkarte", "einzelkarten", "sammelkarte",
            "sammelkarten", "sammlung", "zustand", "neuwertig", "geprueft",
-           "seltene", "glurak", "unbespielt", "originalverpackt", "kaufen",
+           "seltene", "unbespielt", "originalverpackt", "kaufen",
            "versand", "sehr gut"],
     "it": ["carta", "carte da collezione", "collezione", "promozionale",
-           "spedizione", "condizioni", "gradazione", "cercasi", "evoluzioni",
-           "ascesa", "gravita", "folgoranti", "ossidrica", "scintille",
-           "prismatiche", "eroica", "contrappeso", "raro", "nuova",
-           # Articles contractes : souvent le SEUL indice quand le nom du
-           # Pokemon s'ecrit pareil dans les deux langues ("Mewtwo EX del
-           # Team Rocket", "Pikachu Ex del set mega dream"). Verifie sur les
-           # 500 annonces reelles : 6 titres concernes, tous italiens.
+           "spedizione", "condizioni", "gradazione", "cercasi", "raro", "nuova",
+           # Articles contractes : souvent le SEUL indice, les noms de
+           # personnages s'ecrivant pareil dans les deux langues.
            "del", "della", "dello", "dei", "delle",
            "ottime", "ottimo", "nuovo", "nuove"],
     "nl": ["kaart", "kaarten", "verzamelkaart", "graad", "zeldzaam",
@@ -95,79 +79,8 @@ _WEAK_ENGLISH_MARKERS = [
     "near mint", "mint condition", "trick or trade", "booster box",
     "sealed", "shipping", "brand new", "condition", "graded", "card lot",
     "single card", "very rare", "pack fresh", "please", "worldwide",
-    # Vocabulaire de collectionneur anglophone. Chacun pris isolement est
-    # employe par des vendeurs francais ("Base Set" comme nom de serie,
-    # "Unlimited" comme edition) : c'est bien pour ca qu'ils sont FAIBLES et
-    # qu'il en faut deux. Ajoutes apres avoir vu "Pikachu 58/102 Original
-    # Base Set Unlimited Pokemon Card - Near Mint" arriver en tete des
-    # resultats de recherche le 25/08/2026.
-    "base set", "unlimited", "shadowless", "trading card", "pokemon card",
-    "holo rare", "first edition", "original",
+    "trading card", "foil", "original", "english text",
 ]
-
-# ---------------------------------------------------------------------------
-# 3. Noms de Pokémon dont la version française DIFFÈRE
-# ---------------------------------------------------------------------------
-# C'est le signal décisif pour les cartes anglaises qui ne déclarent rien.
-# Liste volontairement PARTIELLE et conservatrice : n'y figurent que des
-# noms dont je suis certain que le nom français est différent. Un nom
-# identique dans les deux langues (Pikachu, Mewtwo, Lucario, Rayquaza,
-# Gardevoir...) n'a rien à y faire — il ne prouverait rien.
-#
-# Facile à compléter : ajouter une ligne "anglais": "français".
-_ENGLISH_ONLY_POKEMON = {
-    # Starters et évolutions les plus vendus
-    "bulbasaur": "Bulbizarre", "ivysaur": "Herbizarre", "venusaur": "Florizarre",
-    "charmander": "Salamèche", "charmeleon": "Reptincel", "charizard": "Dracaufeu",
-    "squirtle": "Carapuce", "wartortle": "Carabaffe", "blastoise": "Tortank",
-    "chikorita": "Germignon", "cyndaquil": "Héricendre", "totodile": "Kaiminus",
-    "treecko": "Arcko", "torchic": "Poussifeu", "blaziken": "Braségali",
-    "mudkip": "Gobou", "turtwig": "Tortipouss", "chimchar": "Ouisticram",
-    "piplup": "Tiplouf", "rowlet": "Brindibou", "litten": "Flamiaou",
-    "popplio": "Otaquin", "grookey": "Ouistempo", "scorbunny": "Flambino",
-    "sobble": "Larméléon", "sprigatito": "Poussacha", "delphox": "Goupelin",
-    "greninja": "Amphinobi", "serperior": "Majaspic",
-    # Gen 1 populaires
-    "caterpie": "Chenipan", "butterfree": "Papilusion", "weedle": "Aspicot",
-    "beedrill": "Dardargnan", "pidgey": "Roucool", "pidgeotto": "Roucoups",
-    "pidgeot": "Roucarnage", "raticate": "Rattatac", "sandshrew": "Sabelette",
-    "clefairy": "Mélofée", "clefable": "Mélodelfe", "vulpix": "Goupix",
-    "ninetales": "Feunard", "jigglypuff": "Rondoudou", "wigglytuff": "Grodoudou",
-    "zubat": "Nosferapti", "golbat": "Nosferalto", "oddish": "Mystherbe",
-    "gloom": "Ortide", "vileplume": "Rafflesia", "venonat": "Mimitoss",
-    "venomoth": "Aéromite", "diglett": "Taupiqueur", "dugtrio": "Triopikeur",
-    "meowth": "Miaouss", "psyduck": "Psykokwak", "golduck": "Akwakwak",
-    "mankey": "Férosinge", "primeape": "Colossinge", "growlithe": "Caninos",
-    "arcanine": "Arcanin", "poliwag": "Ptitard", "machop": "Machoc",
-    "machoke": "Machopeur", "machamp": "Mackogneur", "bellsprout": "Chétiflor",
-    "geodude": "Racaillou", "graveler": "Gravalanch", "rapidash": "Galopa",
-    "slowpoke": "Ramoloss", "slowbro": "Flagadoss", "farfetch": "Canarticho",
-    "seel": "Otaria", "dewgong": "Lamantine", "grimer": "Tadmorv",
-    "muk": "Grotadmorv", "shellder": "Kokiyas", "cloyster": "Crustabri",
-    "gastly": "Fantominus", "haunter": "Spectrum", "gengar": "Ectoplasma",
-    "drowzee": "Soporifik", "hypno": "Hypnomade", "voltorb": "Voltorbe",
-    "exeggcute": "Noeunoeuf", "exeggutor": "Noadkoko", "cubone": "Osselait",
-    "marowak": "Ossatueur", "hitmonlee": "Kicklee", "hitmonchan": "Tygnon",
-    "lickitung": "Excelangue", "koffing": "Smogo", "weezing": "Smogogo",
-    "rhyhorn": "Rhinocorne", "rhydon": "Rhinoféros", "chansey": "Leveinard",
-    "tangela": "Saquedeneu", "kangaskhan": "Kangourex", "horsea": "Hypotrempe",
-    "seadra": "Hypocéan", "goldeen": "Poissirène", "seaking": "Poissoroy",
-    "staryu": "Stari", "starmie": "Staross", "scyther": "Insécateur",
-    "jynx": "Lippoutou", "electabuzz": "Élektek", "pinsir": "Scarabrute",
-    "magikarp": "Magicarpe", "gyarados": "Léviator", "lapras": "Lokhlass",
-    "ditto": "Métamorph", "eevee": "Évoli", "vaporeon": "Aquali",
-    "jolteon": "Voltali", "flareon": "Pyroli", "omanyte": "Amonita",
-    "aerodactyl": "Ptéra", "snorlax": "Ronflex", "articuno": "Artikodin",
-    "zapdos": "Électhor", "moltres": "Sulfura", "dratini": "Minidraco",
-    "dragonair": "Draco", "dragonite": "Dracolosse",
-    # Évolitions et modernes très recherchés
-    "umbreon": "Noctali", "espeon": "Mentali", "leafeon": "Phyllali",
-    "glaceon": "Givrali", "sylveon": "Nymphali", "mimikyu": "Mimiqui",
-    "toxtricity": "Salarsen", "munchlax": "Goinfrex", "sudowoodo": "Simularbre",
-    "wobbuffet": "Qulbutoké", "joltik": "Statitik", "gothita": "Scrutella",
-    "salamence": "Drattak", "lurantis": "Floramantis", "garchomp": "Carchacrok",
-}
-
 
 def _compile_words(words) -> re.Pattern:
     """Motif qui n'accepte que des mots entiers, accents déjà retirés."""
@@ -182,10 +95,8 @@ def _compile_prefixes(words) -> re.Pattern:
 
     Indispensable pour les déclarations de langue, dont la racine se
     décline : « japan » doit attraper « japanese » et « japanisch »,
-    « italian » doit attraper « italiano ». Sans ça, un titre comme
-    « Dialga G LV79 galactics conquest 065096 japanese » passait sans être
-    inquiété — régression introduite le 25/08/2026 en remplaçant la
-    recherche par sous-chaîne d'origine par une recherche par mot entier.
+    « italian » doit attraper « italiano ». Sans ça, « Luffy OP05-119
+    japanese » passerait sans être inquiété.
     """
     escaped = [re.escape(_strip_accents(w).lower()) for w in words]
     return re.compile(r"(?<![a-z0-9])(?:" + "|".join(escaped) + r")")
@@ -198,33 +109,20 @@ _STRONG_PATTERNS = {
     lang: _compile_words(words) for lang, words in _STRONG_FOREIGN_MARKERS.items()
 }
 _WEAK_ENGLISH_PATTERN = _compile_words(_WEAK_ENGLISH_MARKERS)
-_ENGLISH_POKEMON_PATTERN = _compile_words(_ENGLISH_ONLY_POKEMON.keys())
 
 # Mots qui affirment le caractère français de la carte. Leur présence
-# désarme les signaux faibles ET les noms anglais : un vendeur qui écrit
-# « Dracaufeu carte française » alors que le titre contient « Charizard »
-# vend bien la version française.
+# désarme les signaux étrangers indirects.
 _FRENCH_ASSERTIONS = _compile_words([
-    "francaise", "francais", "vf", "version francaise", "edition francaise",
-    "carte fr", "en francais",
+    "francaise", "francais", "vf", "fr", "version francaise", "edition francaise",
+    "en francais",
 ])
 
-# Contrepoids indispensable au signal « nom anglais » : beaucoup de
-# vendeurs francais ecrivent les DEUX noms pour etre trouves dans les
-# recherches (« Dracaufeu Charizard Gold Metal 4/102 », « Ectoplasma ...
-# Gengar »). Si un nom francais de Pokemon est present, le vendeur ecrit
-# en francais — le nom anglais ne prouve plus rien.
-_FRENCH_POKEMON_PATTERN = _compile_words(set(_ENGLISH_ONLY_POKEMON.values()))
-
-# Sigles de langue que les vendeurs collent en fin de titre : "Pikachu Ex
-# 044/193 JAP", "Vmax 046/184 S8B JPN", "Eevee 9.5 ITA". Repere en verifiant
-# le dashboard en vrai le 25/08/2026 : la version precedente ne connaissait
-# que "jp" et "kr", si bien que "JAP" et "JPN" — de loin les plus frequents —
-# passaient au travers.
+# Sigles de langue que les vendeurs collent dans le titre : « Luffy OP05-119
+# JAP », « Zoro OP01-025 JPN ».
 #
-# N'y figurent QUE des sigles qui ne sont pas aussi des mots francais. "EN",
-# "DE", "IT", "US" en sont volontairement absents : "carte EN très bon état",
-# "lot DE 10 cartes" declencheraient le filtre a tort.
+# N'y figurent QUE des sigles qui ne sont pas aussi des mots francais. « DE »,
+# « IT », « US » en sont volontairement absents : « lot DE 10 cartes »
+# declencherait le filtre a tort. « EN » a sa propre regle, ci-dessous.
 _LANGUAGE_CODES = {
     "jp": "ja", "jpn": "ja", "jap": "ja",
     "kr": "ko", "kor": "ko",
@@ -239,6 +137,10 @@ _LANGUAGE_CODES = {
 _SHORT_TOKEN_PATTERN = re.compile(
     r"(?<![a-z0-9])(" + "|".join(sorted(_LANGUAGE_CODES, key=len, reverse=True)) + r")(?![a-z0-9])"
 )
+
+# « EN » n'est un sigle qu'en majuscules et en fin de titre, ou entre
+# parentheses : « OP05-119 EN » oui, « carte EN très bon état » non.
+_ENGLISH_CODE_PATTERN = re.compile(r"[(\[]EN[)\]]|\bEN\W*$")
 
 _NON_LATIN_SCRIPT_PATTERN = re.compile(
     "["
@@ -279,8 +181,7 @@ def detect_language(*texts) -> LanguageVerdict:
                                ["alphabet non latin dans le titre"])
 
     text = _strip_accents(combined_raw).lower()
-    french_name = _FRENCH_POKEMON_PATTERN.search(text)
-    french_asserted = bool(_FRENCH_ASSERTIONS.search(text)) or bool(french_name)
+    french_asserted = bool(_FRENCH_ASSERTIONS.search(text))
 
     for lang, pattern in _EXPLICIT_PATTERNS.items():
         found = pattern.search(text)
@@ -294,6 +195,9 @@ def detect_language(*texts) -> LanguageVerdict:
         return LanguageVerdict(False, _LANGUAGE_CODES[code], "high",
                                [f"sigle de langue « {code.upper()} » dans le titre"])
 
+    if not french_asserted and any(_ENGLISH_CODE_PATTERN.search(t) for t in texts if t):
+        return LanguageVerdict(False, "en", "high", ["sigle de langue « EN » dans le titre"])
+
     for lang, pattern in _STRONG_PATTERNS.items():
         found = pattern.findall(text)
         if found:
@@ -306,15 +210,6 @@ def detect_language(*texts) -> LanguageVerdict:
                 )
             return LanguageVerdict(False, lang, "high",
                                    [f"mot(s) exclusivement {lang} : {mots}"])
-
-    english_names = _ENGLISH_POKEMON_PATTERN.findall(text)
-    if english_names and not french_asserted:
-        nom = english_names[0]
-        return LanguageVerdict(
-            False, "en", "high",
-            [f"nom de Pokemon anglais « {nom} » (en francais : "
-             f"{_ENGLISH_ONLY_POKEMON.get(nom, '?')})"],
-        )
 
     weak = set(_WEAK_ENGLISH_PATTERN.findall(text))
     if len(weak) >= 2 and not french_asserted:

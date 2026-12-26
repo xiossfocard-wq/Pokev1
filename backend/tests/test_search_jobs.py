@@ -44,7 +44,7 @@ class SearchJobStoreTest(unittest.TestCase):
             job.listing_ids = [1, 2, 3]
 
         debut = time.time()
-        job = self.store.submit("pikachu", worker)
+        job = self.store.submit("luffy", worker)
         duree = time.time() - debut
 
         self.assertLess(duree, 0.5)
@@ -58,7 +58,7 @@ class SearchJobStoreTest(unittest.TestCase):
         def worker(job):
             job.listing_ids = [42]
 
-        job = self.store.submit("dracaufeu ex", worker)
+        job = self.store.submit("nami op09", worker)
         self.assertTrue(_wait_until(lambda: job.status == STATUS_DONE))
 
         relu = self.store.get(job.id)
@@ -97,8 +97,8 @@ class SearchJobStoreTest(unittest.TestCase):
             appels.append(job.query)
             release.wait(timeout=5)
 
-        premier = self.store.submit("Pikachu", worker)
-        second = self.store.submit("  pikachu  ", worker)
+        premier = self.store.submit("Luffy", worker)
+        second = self.store.submit("  luffy  ", worker)
         self.assertEqual(premier.id, second.id)
 
         release.set()

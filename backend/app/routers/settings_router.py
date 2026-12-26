@@ -2,8 +2,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.config import settings as app_settings
 from app.models import AppSettings
+from app.scheduler import set_check_interval
 from app.schemas import SettingsOut, SettingsUpdate
 # DEFAULTS etait duplique ici ET dans settings_service.py : ajouter un
 # reglage d'un seul cote suffisait a le rendre invisible de l'autre.
@@ -32,4 +32,6 @@ def update_settings(update: SettingsUpdate, db: Session = Depends(get_db)):
         else:
             db.add(AppSettings(key=key, value=value))
     db.commit()
+    if update.check_interval_minutes:
+        set_check_interval(update.check_interval_minutes)
     return _load_all(db)

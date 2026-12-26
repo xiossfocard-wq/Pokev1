@@ -9,8 +9,6 @@ Hypothèses par défaut (à ajuster selon la réalité du marché / tes propres
 frais réels) :
 - Cardmarket : pas de commission vendeur pour un particulier au moment de
   la rédaction (à revérifier périodiquement, les CGU/tarifs peuvent changer).
-- eBay : frais de vente finale ~13% (catégorie cartes à collectionner) +
-  frais de encaissement/paiement ~1.5%.
 - Vinted : pas de commission vendeur (le "frais de protection acheteur"
   est payé par l'acheteur, pas déduit du prix perçu par le vendeur).
 - Un coût de réexpédition forfaitaire est ajouté (enveloppe rigide,
@@ -30,7 +28,6 @@ class FeeConfig:
     # prix de référence obtenu à la revente), indexés par nom de canal.
     seller_fee_ratio: dict = field(default_factory=lambda: {
         "cardmarket": 0.0,
-        "ebay": 0.13,
         "vinted": 0.0,
     })
     # Frais de paiement/encaissement, appliqués en plus du seller_fee_ratio.
@@ -78,8 +75,8 @@ def calculate_margin(
     :param listing_price: prix affiché de l'annonce (hors port)
     :param listing_shipping: frais de port de l'annonce (0 si inclus/gratuit)
     :param reference_price: prix de marché de référence (Cardmarket, etc.)
-    :param resale_channel: canal envisagé pour la revente ("cardmarket",
-        "ebay" ou "vinted"), détermine les frais appliqués
+    :param resale_channel: canal envisagé pour la revente ("cardmarket"
+        ou "vinted"), détermine les frais appliqués
     :param fee_config: configuration de frais à utiliser (défaut si omis)
     """
     if listing_price < 0 or listing_shipping < 0 or reference_price < 0:

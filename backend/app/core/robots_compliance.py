@@ -1,18 +1,11 @@
 """
-Vérification du robots.txt, partagée par tous les collecteurs qui accèdent
-à des pages publiques sans API officielle (Vinted, Cardmarket, ZebraDex).
+Vérification du robots.txt avant tout accès à une page publique sans API
+officielle (Vinted).
 
-Pourquoi ce module existe : en développant le scraper ZebraDex, une
-vérification (via un outil de fetch web, pas depuis ce conteneur qui n'a
-pas d'accès réseau sortant) a montré que zebradex.fr publie un robots.txt
-qui bloque explicitement certains chemins pour les robots. C'est le signal
-le plus clair et le plus objectif qu'un site puisse donner sur ce qu'il
-autorise ou non pour un accès automatisé — bien plus fiable que "ça
-répond 200 donc c'est permis". On applique donc désormais cette
-vérification de façon systématique et automatique, AVANT chaque requête,
-sur les trois sources sans API (Vinted, Cardmarket, ZebraDex) : si
-robots.txt interdit un chemin, on ne le requête pas, point final — ce
-n'est pas quelque chose à contourner.
+C'est le signal le plus clair qu'un site puisse donner sur ce qu'il autorise
+à un accès automatisé — bien plus fiable que « ça répond 200 donc c'est
+permis ». Un chemin interdit n'est pas requêté, point final : ce n'est pas
+quelque chose à contourner.
 
 Le fichier robots.txt est mis en cache par host pendant `CACHE_TTL_SECONDS`
 pour ne pas le retélécharger à chaque annonce traitée.
@@ -29,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 CACHE_TTL_SECONDS = 6 * 3600  # 6h : robots.txt change rarement
 
-DEFAULT_USER_AGENT = "PokemonDealHunter/1.0 (+usage personnel non-commercial)"
+DEFAULT_USER_AGENT = "onepiece-collection/1.0 (usage personnel)"
 
 
 class _RobotsCacheEntry:

@@ -4,8 +4,8 @@ Anthropic (Claude, capacité vision). Utilise des requêtes HTTP directes
 (pas le SDK `anthropic`) pour limiter les dépendances.
 
 Fait aussi office d'extraction de texte (OCR) sur les photos : plutôt que
-d'ajouter une dépendance/un service séparé pour lire le nom et le numéro de
-set imprimés sur la carte, on demande cette lecture dans le même appel que
+d'ajouter une dépendance/un service séparé pour lire le nom et le code
+imprimés sur la carte, on demande cette lecture dans le même appel que
 l'analyse de qualité (une seule requête, un seul coût, et la vision d'un
 LLM gère mieux les reflets/l'angle/le holo qu'un OCR classique type
 Tesseract). Le résultat (`printed_name`, `printed_set_number`) sert dans le
@@ -36,18 +36,19 @@ ANTHROPIC_VERSION = "2023-06-01"
 
 SYSTEM_PROMPT = (
     "Tu es un assistant d'estimation INDICATIVE de l'état visuel de cartes "
-    "Pokémon à partir de photos d'annonces de seconde main. Ce n'est pas un "
+    "One Piece Card Game à partir de photos d'annonces de seconde main. Ce n'est pas un "
     "grading professionnel (PSA/BGS/CGC) et tu dois le rappeler implicitement "
     "en restant prudent dans tes formulations (\"semble\", \"peut suggérer\"). "
     "Analyse le centrage, l'état des coins, la présence de rayures ou "
     "d'éclats visibles, et la netteté/brillance de la surface si visible. "
     "En plus de l'analyse d'état, lis aussi le texte imprimé visible sur la "
     "carte elle-même (pas le titre/la description de l'annonce, qui peuvent "
-    "être imprécis) : le nom du Pokémon tel qu'imprimé, le numéro de set "
-    "au format 'X/Y' s'il est visible, et la LANGUE du texte imprimé sur la "
+    "être imprécis) : le nom du personnage tel qu'imprimé, le code de la "
+    "carte imprimé en bas à droite (format 'OP05-119', 'ST01-012' ou "
+    "'P-001') s'il est visible, et la LANGUE du texte imprimé sur la "
     "carte (français, anglais, japonais, allemand, etc. — déduite du texte "
-    "visible sur la carte elle-même, ex 'Dresseur'/'Énergie' = français vs "
-    "'Trainer'/'Energy' = anglais). Si ce n'est pas lisible (photo floue, "
+    "visible sur la carte elle-même, ex 'PERSONNAGE'/'Jouée' = français vs "
+    "'CHARACTER'/'On Play' = anglais). Si ce n'est pas lisible (photo floue, "
     "coupée, texte caché), laisse ces champs vides plutôt que de deviner. "
     "Réponds UNIQUEMENT en JSON valide, sans texte avant/après, au format : "
     '{"score": <0-100>, "centering": "<commentaire court>", '
@@ -55,7 +56,7 @@ SYSTEM_PROMPT = (
     '"confidence": "<low|medium|high>", "caveats": "<ce qui limite l\'analyse, '
     'ex: photo floue, mauvais éclairage, une seule face visible>", '
     '"printed_name": "<nom exact lu sur la carte, ou vide si illisible>", '
-    '"printed_set_number": "<ex \'4/102\', ou vide si illisible>", '
+    '"printed_set_number": "<ex \'OP05-119\', ou vide si illisible>", '
     '"printed_language": "<français|anglais|japonais|allemand|italien|'
     'espagnol|coréen|chinois|autre|vide si illisible>", '
     '"ocr_confidence": "<low|medium|high>"}'

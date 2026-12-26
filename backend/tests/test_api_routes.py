@@ -18,7 +18,7 @@ lancement ». Ils le sont desormais.
 
 Aucun acces reseau ici : on n'appelle QUE des routes qui se contentent de la
 base. En particulier `POST /api/listings/search` est volontairement absent
-(il lance un thread qui interroge Vinted et eBay) ; seule la consultation
+(il lance un thread qui interroge Vinted) ; seule la consultation
 d'un identifiant de recherche inconnu est verifiee.
 """
 import os
@@ -76,7 +76,7 @@ def annonce(**surcharges):
     valeurs = dict(
         source=SourcePlatform.VINTED,
         external_id="ext-1",
-        title="Dracaufeu ex 006/165",
+        title="Luffy OP09-119",
         description="",
         url="https://www.vinted.fr/items/1",
         price=25.0,
@@ -141,7 +141,7 @@ class TestDemarrageApplication(unittest.TestCase):
             "/api/listings/{listing_id}/correction",
             "/api/settings",
             "/api/admin/run-check-now",
-            "/api/admin/price-index-status",
+            "/api/admin/catalog-status",
         ]:
             self.assertIn(attendu, chemins, f"route non montee : {attendu}")
 
@@ -185,7 +185,7 @@ class TestRoutesHttp(unittest.TestCase):
         corps = reponse.json()
         self.assertEqual(len(corps), 1)
         self.assertEqual(corps[0]["id"], ligne.id)
-        self.assertEqual(corps[0]["title"], "Dracaufeu ex 006/165")
+        self.assertEqual(corps[0]["title"], "Luffy OP09-119")
         self.assertEqual(corps[0]["price"], 25.0)
 
     def test_detail_d_une_annonce(self):
@@ -310,10 +310,10 @@ class TestRoutesHttp(unittest.TestCase):
 
     # --- routes d'administration sans reseau ------------------------------
 
-    def test_etat_de_l_index_de_prix(self):
-        reponse = self.client.get("/api/admin/price-index-status")
+    def test_etat_du_catalogue(self):
+        reponse = self.client.get("/api/admin/catalog-status")
         self.assertEqual(reponse.status_code, 200)
-        self.assertIn("cards_in_index", reponse.json())
+        self.assertIn("cards_priced", reponse.json())
 
     def test_diagnostic_de_langue(self):
         reponse = self.client.get("/api/admin/test-language", params={"title": "carte japanese"})

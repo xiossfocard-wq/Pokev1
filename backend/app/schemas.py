@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ListingOut(BaseModel):
@@ -26,8 +26,6 @@ class ListingOut(BaseModel):
     quality_vision_detail: Optional[dict] = None
     deal_score: Optional[float] = None
     rarity_tier: Optional[str] = None
-    is_vintage: bool = False
-    is_popular_pokemon: bool = False
     condition_tier: Optional[str] = None
     price_low_eur: Optional[float] = None
     price_high_eur: Optional[float] = None
@@ -61,8 +59,9 @@ class SettingsUpdate(BaseModel):
     margin_weight: Optional[float] = None
     quality_weight: Optional[float] = None
     seller_weight: Optional[float] = None
-    check_interval_minutes: Optional[int] = None
+    check_interval_minutes: Optional[int] = Field(None, ge=5, le=1440)
     min_listing_price: Optional[float] = None
+    value_alert_percent: Optional[float] = Field(None, ge=5, le=500)
 
 
 class SettingsOut(BaseModel):
@@ -72,3 +71,4 @@ class SettingsOut(BaseModel):
     seller_weight: float
     check_interval_minutes: int
     min_listing_price: float
+    value_alert_percent: float

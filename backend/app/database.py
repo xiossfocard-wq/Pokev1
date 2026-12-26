@@ -11,9 +11,14 @@ logger = logging.getLogger(__name__)
 # en dev local ; en prod on utilise Postgres via DATABASE_URL).
 connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
 
+# Le catalogue s'ecrit par milliers de lignes : regrouper les UPDATE evite un
+# aller-retour vers Neon pour chacune.
+batching = {} if connect_args else {"executemany_mode": "values_plus_batch"}
+
 engine = create_engine(
     settings.database_url,
     connect_args=connect_args,
+    **batching,
     pool_pre_ping=True,
     pool_recycle=300,
 )
@@ -70,6 +75,23 @@ def _ajouter_colonnes_manquantes():
                 logger.info("Schema : colonne %s.%s ajoutee", table, nom)
 
 
+def _passer_a_one_piece():
+    """
+    Une seule fois : masque les annonces Pokemon collectees avant que
+    l'application change de jeu. Rien n'est supprime.
+    """
+    from app.models import AppSettings, Listing, ListingStatus
+
+    with SessionLocal() as db:
+        if db.get(AppSettings, "game") is not None:
+            return
+        masquees = db.query(Listing).update({Listing.status: ListingStatus.IGNORED})
+        db.add(AppSettings(key="game", value="one_piece"))
+        db.commit()
+        if masquees:
+            logger.info("Passage a One Piece : %d ancienne(s) annonce(s) masquee(s)", masquees)
+
+
 def init_db():
     """Crée les tables si elles n'existent pas, puis rattrape les colonnes
     ajoutées après coup. Suffisant pour le v1 ; pour des migrations plus
@@ -77,3 +99,4 @@ def init_db():
     from app import models  # noqa: F401  (assure l'enregistrement des modèles)
     Base.metadata.create_all(bind=engine)
     _ajouter_colonnes_manquantes()
+    _passer_a_one_piece()

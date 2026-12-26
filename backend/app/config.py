@@ -43,61 +43,26 @@ class Settings:
         default_factory=lambda: _get_int("CHECK_INTERVAL_MINUTES", 20)
     )
 
-    # --- eBay (Browse API) ---
-    ebay_client_id: Optional[str] = field(default_factory=lambda: os.environ.get("EBAY_CLIENT_ID"))
-    ebay_client_secret: Optional[str] = field(default_factory=lambda: os.environ.get("EBAY_CLIENT_SECRET"))
-    ebay_marketplace_id: str = field(default_factory=lambda: os.environ.get("EBAY_MARKETPLACE_ID", "EBAY_FR"))
-    ebay_use_sandbox: bool = field(default_factory=lambda: _get_bool("EBAY_USE_SANDBOX", False))
-
     # --- Vinted (scraping) ---
     vinted_enabled: bool = field(default_factory=lambda: _get_bool("VINTED_ENABLED", True))
     vinted_request_delay_seconds: float = field(
         default_factory=lambda: _get_float("VINTED_REQUEST_DELAY_SECONDS", 8.0)
     )
     vinted_search_text: str = field(
-        default_factory=lambda: os.environ.get("VINTED_SEARCH_TEXT", "carte pokemon")
+        default_factory=lambda: os.environ.get("VINTED_SEARCH_TEXT", "carte one piece")
     )
 
-    # --- Filtre langue (activé par défaut : cartes françaises uniquement) ---
+    # --- Filtre langue (activé par défaut : cartes françaises uniquement,
+    # sauf extensions qui n'existent qu'en anglais) ---
     french_only: bool = field(
         default_factory=lambda: os.environ.get("FRENCH_ONLY", "true").lower() != "false"
     )
 
-    # --- ZebraDex (source principale de prix, aucune cle requise) ---
-    # Nombre de series synchronisees par cycle. 158 series au total, ~6s
-    # par requete : 6 par cycle de 20 min = index complet en ~10h, puis
-    # rafraichissement continu. Augmenter accelere mais sollicite plus le
-    # site ; 30 est un maximum raisonnable.
-    zebradex_batch_size: int = field(
-        default_factory=lambda: int(os.environ.get("ZEBRADEX_BATCH_SIZE", "6"))
-    )
-
-    # --- Cardmarket (prix de référence public, pas de clé API) ---
-    # Voir app/collectors/cardmarket_prices.py pour comment obtenir cette URL
-    # manuellement. Non renseigné -> fallback automatique sur le lookup
-    # carte par carte (fonctionne sans aucune config).
-    cardmarket_bulk_price_guide_url: Optional[str] = field(
-        default_factory=lambda: os.environ.get("CARDMARKET_BULK_PRICE_GUIDE_URL")
-    )
-
-    # --- ZebraDex (prix de référence FR complémentaire, optionnel) ---
-    # Liste d'URLs de pages "série" ZebraDex séparées par des virgules (voir
-    # app/collectors/zebradex_prices.py pour le format d'URL et pourquoi on
-    # ne peut pas interroger ZebraDex "à la volée" comme Cardmarket). Vide
-    # par défaut -> ZebraDex simplement ignoré, aucun impact sur le reste.
-    zebradex_series_urls: list = field(
-        default_factory=lambda: [
-            u.strip() for u in os.environ.get("ZEBRADEX_SERIES_URLS", "").split(",") if u.strip()
-        ]
-    )
-
-    # --- Catalogue TCGdex (cartes, images et prix de la collection) ---
-    # API ouverte, sans clé. Le catalogue se construit tout seul en tâche de
-    # fond ; `catalog_price_batch` = nombre de prix rafraîchis par passage.
+    # --- Catalogue One Piece et prix Cardmarket ---
+    # Fichiers publics quotidiens, sans clé. Voir app/services/catalog.py.
     catalog_sync_enabled: bool = field(
         default_factory=lambda: _get_bool("CATALOG_SYNC_ENABLED", True)
     )
-    catalog_price_batch: int = field(default_factory=lambda: _get_int("CATALOG_PRICE_BATCH", 300))
 
     # --- Accès à la collection ---
     # Vide -> collection ouverte à quiconque connaît l'URL du backend.
@@ -126,8 +91,6 @@ class Settings:
         """Retourne les modules qui resteront inactifs faute de config, à
         afficher comme avertissement au démarrage (pas bloquant)."""
         missing = []
-        if not self.ebay_client_id or not self.ebay_client_secret:
-            missing.append("eBay Browse API (EBAY_CLIENT_ID / EBAY_CLIENT_SECRET manquants)")
         if not self.anthropic_api_key:
             missing.append("Analyse qualité par vision (ANTHROPIC_API_KEY manquant)")
         if not self.telegram_bot_token or not self.telegram_chat_id:

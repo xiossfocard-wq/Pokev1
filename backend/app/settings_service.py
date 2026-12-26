@@ -27,6 +27,8 @@ DEFAULTS = {
     # par defaut, tout en laissant le seuil reglable depuis le dashboard.
     # Une annonce dont le prix est INFERIEUR OU EGAL a ce seuil est masquee.
     "min_listing_price": 1.0,
+    # Variation a partir de laquelle une carte possedee declenche une alerte.
+    "value_alert_percent": 20.0,
 }
 
 

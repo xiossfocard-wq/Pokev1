@@ -5,7 +5,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from app.scoring.deal_score import calculate_deal_score, DealScoreWeights, QualityBlend
-from app.scoring.seller_reliability import score_ebay_seller, score_vinted_seller
+from app.scoring.seller_reliability import score_vinted_seller
 
 
 class TestQualityBlend(unittest.TestCase):
@@ -60,21 +60,6 @@ class TestCalculateDealScore(unittest.TestCase):
 
 
 class TestSellerReliability(unittest.TestCase):
-    def test_ebay_missing_data_returns_neutral_estimate(self):
-        result = score_ebay_seller(None, None)
-        self.assertTrue(result.is_estimated)
-
-    def test_ebay_high_feedback_many_reviews(self):
-        result = score_ebay_seller(feedback_percentage=99.5, feedback_score=500)
-        self.assertGreater(result.score, 90)
-        self.assertFalse(result.is_estimated)
-
-    def test_ebay_high_feedback_but_few_reviews_is_discounted(self):
-        confident = score_ebay_seller(feedback_percentage=100, feedback_score=500)
-        unconfident = score_ebay_seller(feedback_percentage=100, feedback_score=2)
-        self.assertGreater(confident.score, unconfident.score)
-        self.assertTrue(unconfident.is_estimated)
-
     def test_vinted_no_reviews_is_neutral(self):
         result = score_vinted_seller(review_count=0, average_rating=None)
         self.assertTrue(result.is_estimated)
@@ -82,6 +67,12 @@ class TestSellerReliability(unittest.TestCase):
     def test_vinted_good_rating_many_reviews(self):
         result = score_vinted_seller(review_count=50, average_rating=4.9)
         self.assertGreater(result.score, 85)
+
+    def test_vinted_few_reviews_is_discounted(self):
+        confident = score_vinted_seller(review_count=50, average_rating=5)
+        unconfident = score_vinted_seller(review_count=2, average_rating=5)
+        self.assertGreater(confident.score, unconfident.score)
+        self.assertTrue(unconfident.is_estimated)
 
 
 if __name__ == "__main__":

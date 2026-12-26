@@ -33,12 +33,6 @@ class TestCalculateMargin(unittest.TestCase):
         self.assertLess(result.net_margin, 0)
         self.assertLess(result.margin_ratio, 0)
 
-    def test_ebay_channel_applies_higher_fees(self):
-        common_kwargs = dict(listing_price=20.0, listing_shipping=0.0, reference_price=60.0)
-        cardmarket_result = calculate_margin(**common_kwargs, resale_channel="cardmarket")
-        ebay_result = calculate_margin(**common_kwargs, resale_channel="ebay")
-        self.assertGreater(cardmarket_result.net_margin, ebay_result.net_margin)
-
     def test_negative_price_raises(self):
         with self.assertRaises(ValueError):
             calculate_margin(listing_price=-1, listing_shipping=0, reference_price=10)
@@ -49,7 +43,7 @@ class TestCalculateMargin(unittest.TestCase):
 
     def test_custom_fee_config(self):
         cfg = FeeConfig(
-            seller_fee_ratio={"cardmarket": 0.05, "ebay": 0.13, "vinted": 0.0},
+            seller_fee_ratio={"cardmarket": 0.05, "vinted": 0.0},
             payment_fee_ratio=0.0,
             reshipping_cost_eur=0.0,
             reference_price_haircut=0.0,

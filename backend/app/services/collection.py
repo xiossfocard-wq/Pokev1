@@ -1,15 +1,16 @@
 """Collection personnelle : valeur, ajouts, ventes, sauvegarde CSV."""
 import csv
 import io
-import re
 from datetime import datetime
 from typing import Dict, List, Optional
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import CatalogCard, CatalogSet, CollectionItem, CollectionSale, WishlistEntry
-from app.services.catalog import card_to_dict
+from app.models import (
+    CatalogCard, CollectionItem, CollectionSale, CollectionValue, WishlistEntry,
+)
+from app.services.catalog import RARITY_LABELS, VERSION_LABELS, card_to_dict
 
 # Echelle Cardmarket. La tendance Cardmarket est portee par des cartes en
 # Near Mint : on decote selon l'etat. Ce sont des ordres de grandeur usuels,
@@ -18,34 +19,31 @@ CONDITION_COEF = {
     "MT": 1.0, "NM": 1.0, "EX": 0.85, "GD": 0.7, "LP": 0.55, "PL": 0.4, "PO": 0.25,
 }
 CONDITIONS = tuple(CONDITION_COEF)
-# "normal" = la version standard de la carte, meme quand celle-ci n'existe
-# qu'en holo : les autres valeurs ne servent qu'a distinguer un tirage.
-VARIANTS = ("normal", "holo", "reverse", "firstEdition")
-LANGUAGES = ("fr", "en", "jp", "de", "it", "es", "pt", "kr", "cn")
+LANGUAGES = ("fr", "en", "jp", "cn", "kr")
+# Editions asiatiques : Cardmarket les vend sur des fiches a part.
+ASIAN = ("jp", "cn", "kr")
 
 SALE_SPEEDS = (("rapide", 0.85), ("marche", 1.0), ("patient", 1.1))
 
-_LABELS_VARIANT = {"holo": "Holo", "reverse": "Reverse", "firstEdition": "1ère édition"}
 _LABELS_CONDITION = {
     "MT": "Mint", "NM": "Near Mint", "EX": "Excellent", "GD": "Bon",
     "LP": "Légèrement joué", "PL": "Joué", "PO": "Abîmé",
 }
 _LABELS_LANGUAGE = {
-    "fr": "française", "en": "anglaise", "jp": "japonaise", "de": "allemande", "it": "italienne",
-    "es": "espagnole", "pt": "portugaise", "kr": "coréenne", "cn": "chinoise",
+    "fr": "française", "en": "anglaise", "jp": "japonaise", "cn": "chinoise", "kr": "coréenne",
 }
 
 
-def market_price(card: CatalogCard, variant: str) -> Optional[float]:
-    if variant == "reverse" and card.price_reverse_eur is not None:
-        return card.price_reverse_eur
+def market_price(card: CatalogCard, language: str) -> Optional[float]:
+    if language in ASIAN and card.price_asia_eur is not None:
+        return card.price_asia_eur
     return card.price_eur
 
 
 def unit_value(item: CollectionItem) -> Optional[float]:
     if item.manual_value_eur is not None:
         return item.manual_value_eur
-    price = market_price(item.card, item.variant)
+    price = market_price(item.card, item.language)
     return None if price is None else round(price * CONDITION_COEF.get(item.condition, 1.0), 2)
 
 
@@ -61,7 +59,6 @@ def load_items(db: Session) -> List[CollectionItem]:
 def item_to_dict(item: CollectionItem) -> dict:
     return {
         "id": item.id,
-        "variant": item.variant,
         "condition": item.condition,
         "language": item.language,
         "quantity": item.quantity,
@@ -90,7 +87,7 @@ def summarize(items: List[CollectionItem]) -> dict:
         if item.purchase_price_eur is not None:
             invested += item.purchase_price_eur * item.quantity
             invested_value += unit * item.quantity
-        if item.manual_value_eur is None and item.variant != "reverse" and item.card.avg30_eur:
+        if item.manual_value_eur is None and item.language not in ASIAN and item.card.avg30_eur:
             coef = CONDITION_COEF.get(item.condition, 1.0) * item.quantity
             month_ago += item.card.avg30_eur * coef
             month_now += (item.card.price_eur or 0.0) * coef
@@ -125,7 +122,7 @@ def owned_by_set(db: Session) -> Dict[str, int]:
 
 # Deux exemplaires ne sont regroupes que si TOUT ceci est identique.
 _IDENTITY = {
-    "card_id": None, "variant": "normal", "condition": "NM", "language": "fr",
+    "card_id": None, "condition": "NM", "language": "fr",
     "purchase_price_eur": None, "manual_value_eur": None, "notes": None,
 }
 
@@ -183,27 +180,23 @@ def round_price(value: float) -> float:
 def sale_kit(item: CollectionItem) -> dict:
     """De quoi publier une annonce : prix conseilles, titre et description."""
     card, card_set = item.card, item.card.set
-    number = f"{card.local_id}/{card_set.count_official}" if card_set.count_official else card.local_id
-    title_parts = [f"{card.name} {number}", card_set.name]
-    if item.variant in _LABELS_VARIANT:
-        title_parts.append(_LABELS_VARIANT[item.variant])
-    title_parts.append(f"{item.condition} {item.language.upper()}")
-    title = "Carte Pokémon " + " - ".join(title_parts)
-
+    version = "" if card.version == "normale" else VERSION_LABELS[card.version]
+    title = " ".join(filter(None, [
+        "Carte One Piece", card.name, card.code, version, f"{item.condition} {item.language.upper()}",
+    ]))
     lines = [
-        f"Carte Pokémon {card.name}",
+        f"Carte One Piece Card Game : {card.name}",
+        f"Numéro : {card.code}",
         f"Extension : {card_set.name}" + (f" ({card_set.code})" if card_set.code else ""),
-        f"Numéro : {number}",
+        f"Rareté : {RARITY_LABELS.get(card.rarity, card.rarity)}",
     ]
-    if card.rarity:
-        lines.append(f"Rareté : {card.rarity}")
-    if item.variant in _LABELS_VARIANT:
-        lines.append(f"Version : {_LABELS_VARIANT[item.variant]}")
+    if version:
+        lines.append(f"Version : {version}")
     lines += [
         f"Langue : {_LABELS_LANGUAGE.get(item.language, item.language)}",
         f"État : {_LABELS_CONDITION.get(item.condition, item.condition)} ({item.condition}), voir photos",
         "",
-        "Envoi soigné sous sleeve et protection rigide.",
+        "Carte officielle Bandai. Envoi soigné sous sleeve et protection rigide.",
         "Envoi groupé possible, regarde mes autres cartes.",
     ]
 
@@ -221,7 +214,7 @@ def sale_kit(item: CollectionItem) -> dict:
 def sell(db: Session, item: CollectionItem, quantity: int, unit_price_eur: float,
          fees_eur: float = 0.0, platform: Optional[str] = None) -> CollectionSale:
     sale = CollectionSale(
-        card_id=item.card_id, card=item.card, variant=item.variant, condition=item.condition,
+        card_id=item.card_id, card=item.card, condition=item.condition,
         language=item.language, quantity=quantity, unit_price_eur=unit_price_eur,
         fees_eur=fees_eur, purchase_price_eur=item.purchase_price_eur, platform=platform,
         sold_at=datetime.utcnow(),
@@ -236,7 +229,7 @@ def cancel_sale(db: Session, sale: CollectionSale) -> None:
     """Vente annulee : les exemplaires retournent dans la collection."""
     db.delete(sale)
     add_item(
-        db, sale.card, sale.quantity, variant=sale.variant, condition=sale.condition,
+        db, sale.card, sale.quantity, condition=sale.condition,
         language=sale.language, purchase_price_eur=sale.purchase_price_eur,
     )
 
@@ -252,7 +245,6 @@ def sale_profit(sale: CollectionSale) -> Optional[float]:
 def sale_to_dict(sale: CollectionSale) -> dict:
     return {
         "id": sale.id,
-        "variant": sale.variant,
         "condition": sale.condition,
         "language": sale.language,
         "quantity": sale.quantity,
@@ -267,13 +259,36 @@ def sale_to_dict(sale: CollectionSale) -> dict:
 
 
 # --------------------------------------------------------------------------
-# CSV
+# Courbe de valeur
+# --------------------------------------------------------------------------
+
+def record_value(db: Session, summary: Optional[dict] = None) -> None:
+    """Note la valeur du jour, en remplacant celle deja notee aujourd'hui.
+    Rien tant que la collection est vide."""
+    summary = summary or summarize(load_items(db))
+    day = datetime.utcnow().date().isoformat()
+    row = db.get(CollectionValue, day)
+    if row is None:
+        if not summary["cards_count"]:
+            return
+        row = CollectionValue(day=day)
+        db.add(row)
+    row.value_eur, row.cards_count = summary["total_value_eur"], summary["cards_count"]
+    db.commit()
+
+
+def value_history(db: Session, days: int = 365) -> List[dict]:
+    rows = db.query(CollectionValue).order_by(CollectionValue.day.desc()).limit(days).all()
+    return [{"day": r.day, "value_eur": r.value_eur} for r in reversed(rows)]
+
+
+# --------------------------------------------------------------------------
+# Sauvegarde et ajout en nombre
 # --------------------------------------------------------------------------
 
 CSV_COLUMNS = [
-    "id_carte", "extension", "code", "numero", "nom", "version", "etat", "langue",
-    "quantite", "prix_achat", "valeur_manuelle", "a_vendre", "prix_demande", "notes",
-    "valeur_unitaire",
+    "id_carte", "code", "nom", "version", "extension", "rarete", "etat", "langue", "quantite",
+    "prix_achat", "valeur_manuelle", "a_vendre", "prix_demande", "notes", "valeur_unitaire",
 ]
 
 
@@ -283,14 +298,15 @@ def _csv_number(value: Optional[float]) -> str:
 
 def export_csv(items: List[CollectionItem]) -> str:
     """Point-virgule et virgule decimale : s'ouvre tel quel dans un tableur
-    regle en francais."""
+    regle en francais. Se reimporte tel quel (services/importer.py)."""
     out = io.StringIO()
     writer = csv.writer(out, delimiter=";")
     writer.writerow(CSV_COLUMNS)
     for item in items:
+        card = item.card
         writer.writerow([
-            item.card_id, item.card.set.name, item.card.set.code or "", item.card.local_id,
-            item.card.name, item.variant, item.condition, item.language, item.quantity,
+            item.card_id, card.code, card.name, VERSION_LABELS[card.version],
+            card.set.code or card.set.name, card.rarity, item.condition, item.language, item.quantity,
             _csv_number(item.purchase_price_eur), _csv_number(item.manual_value_eur),
             "oui" if item.for_sale else "", _csv_number(item.asking_price_eur),
             item.notes or "", _csv_number(unit_value(item)),
@@ -298,87 +314,32 @@ def export_csv(items: List[CollectionItem]) -> str:
     return out.getvalue()
 
 
-def _parse_number(raw: Optional[str]) -> Optional[float]:
-    cleaned = re.sub(r"[€\s]", "", raw or "").replace(",", ".")
-    if not cleaned:
-        return None
-    if not re.fullmatch(r"\d{1,7}(\.\d+)?", cleaned):
-        raise ValueError(f"montant invalide « {raw} »")
-    return float(cleaned)
-
-
-def _choice(raw: str, default: str, allowed: tuple, label: str) -> str:
-    """Valeur d'une liste fermee, sans tenir compte des majuscules."""
-    wanted = (raw or default).lower()
-    match = next((value for value in allowed if value.lower() == wanted), None)
-    if match is None:
-        raise ValueError(f"{label} « {raw} » inconnu(e), attendu : {', '.join(allowed)}")
-    return match
-
-
-def import_csv(db: Session, content: str) -> dict:
+def add_many(db: Session, rows: List[dict]) -> int:
     """
-    Ajoute les lignes d'un CSV a la collection. Une carte est retrouvee par
-    `id_carte`, sinon par `code` + `numero`. Les lignes illisibles sont
-    signalees une a une au lieu de faire echouer tout l'import.
-
-    Tout est charge en memoire d'abord : a ~100 ms par aller-retour vers
-    Neon, une requete par ligne ferait expirer l'import d'une grosse
-    collection.
+    Ajoute un import entier en une seule ecriture. Tout est charge en memoire
+    d'abord : a ~100 ms par aller-retour vers Neon, une requete par ligne
+    ferait expirer l'import d'une grosse collection.
     """
-    content = content.lstrip("\ufeff")
-    header = content.split("\n", 1)[0]
-    delimiter = max(";,\t", key=header.count)
-    reader = csv.DictReader(io.StringIO(content), delimiter=delimiter)
-    reader.fieldnames = [(name or "").strip().lower() for name in reader.fieldnames or []]
-    if "id_carte" not in reader.fieldnames and not {"code", "numero"} <= set(reader.fieldnames):
-        raise ValueError("Colonnes attendues : « id_carte », ou « code » et « numero ».")
-
-    by_id, by_code = {}, {}
-    for card, code in db.query(CatalogCard, CatalogSet.code).join(CatalogSet):
-        by_id[card.id] = card
-        by_code[((code or "").upper(), card.local_id.lstrip("0").upper())] = card
+    wanted = {row["card_id"] for row in rows}
+    cards = {
+        card.id: card for card in db.query(CatalogCard) if card.id in wanted
+    }
     held = {
         tuple(getattr(item, key) for key in _IDENTITY): item for item in db.query(CollectionItem)
     }
-
-    added, errors, added_ids = 0, [], set()
-    for line, raw in enumerate(reader, start=2):
-        row = {key: value.strip() for key, value in raw.items() if isinstance(value, str)}
-        if not any(row.values()):
-            continue
-        number = row.get("numero", "").split("/")[0].strip().lstrip("0").upper()
-        card = by_id.get(row.get("id_carte")) or by_code.get((row.get("code", "").upper(), number))
+    added = 0
+    for row in rows:
+        card = cards.get(row["card_id"])
         if card is None:
-            label = row.get("nom") or row.get("id_carte") or f"{row.get('code')} {row.get('numero')}"
-            errors.append(f"Ligne {line} : « {label} » introuvable dans le catalogue.")
             continue
-        try:
-            raw_quantity = row.get("quantite") or "1"
-            if not re.fullmatch(r"[1-9]\d{0,2}", raw_quantity):
-                raise ValueError(f"quantité invalide « {raw_quantity} »")
-            identity = {
-                "card_id": card.id,
-                "variant": _choice(row.get("version", ""), "normal", VARIANTS, "version"),
-                "condition": _choice(row.get("etat", ""), "NM", CONDITIONS, "état"),
-                "language": _choice(row.get("langue", ""), "fr", LANGUAGES, "langue"),
-                "purchase_price_eur": _parse_number(row.get("prix_achat")),
-                "manual_value_eur": _parse_number(row.get("valeur_manuelle")),
-                "notes": row.get("notes") or None,
-            }
-            asking = _parse_number(row.get("prix_demande"))
-        except ValueError as exc:
-            errors.append(f"Ligne {line} : {exc}.")
-            continue
+        identity = {key: row.get(key, default) for key, default in _IDENTITY.items()}
         key = tuple(identity.values())
-        item = held[key] = _deposit(db, held.get(key), card, identity, int(raw_quantity))
-        if row.get("a_vendre", "").lower() in ("oui", "1", "true"):
-            item.for_sale, item.asking_price_eur = True, asking
-        added += int(raw_quantity)
-        added_ids.add(card.id)
-
+        item = held[key] = _deposit(db, held.get(key), card, identity, row["quantity"])
+        if row.get("for_sale"):
+            item.for_sale, item.asking_price_eur = True, row.get("asking_price_eur")
+        added += row["quantity"]
     for entry in db.query(WishlistEntry):
-        if entry.card_id in added_ids:
+        if entry.card_id in cards:
             db.delete(entry)
     db.commit()
-    return {"added": added, "errors": errors}
+    return added

@@ -41,7 +41,7 @@ SORTABLE_FIELDS = {
 
 @router.get("", response_model=list[ListingOut])
 def list_listings(
-    source: Optional[str] = Query(None, description="ebay | vinted"),
+    source: Optional[str] = Query(None, description="vinted"),
     sort_by: str = Query("deal_score"),
     order: str = Query("desc", pattern="^(asc|desc)$"),
     min_score: Optional[float] = Query(None),
@@ -61,9 +61,7 @@ def list_listings(
         except ValueError:
             # Avant, une source inconnue etait ignoree en silence et la
             # requete rendait TOUTES les annonces. Le filtre semblait donc
-            # applique alors qu'il ne l'etait pas : demander « Vinted
-            # seulement » et recevoir aussi du eBay, sans le moindre signe
-            # que le filtre avait ete rejete. Rendre des donnees fausses
+            # applique alors qu'il ne l'etait pas. Rendre des donnees fausses
             # sans le dire est pire qu'une erreur : on refuse explicitement.
             raise HTTPException(
                 status_code=400,
@@ -164,11 +162,11 @@ def _run_search_job(job: search_jobs.SearchJob):
 
 @router.post("/search")
 def start_search(
-    q: str = Query(..., min_length=2, description="ex: Pikachu, Dracaufeu ex, PAF 232"),
+    q: str = Query(..., min_length=2, description="ex : Nami, OP09-119"),
 ):
     """Demarre une recherche ciblee et rend IMMEDIATEMENT un identifiant de
     job. Ne fait volontairement PAS le travail dans cette requete : la
-    recherche prend 1 a 5 minutes (Vinted + eBay en direct puis scoring de
+    recherche prend 1 a 5 minutes (Vinted en direct puis scoring de
     chaque annonce), bien au-dela de ce qu'un navigateur accepte d'attendre.
     Voir app/services/search_jobs.py pour le detail du raisonnement.
 

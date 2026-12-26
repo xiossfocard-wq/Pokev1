@@ -1,38 +1,37 @@
 """
-Orchestration d'un cycle complet de vérification : collecte des annonces
-(eBay + Vinted), résolution du prix de référence, scoring, persistance en
-DB, et notification si le score dépasse le seuil configuré.
+Orchestration d'un cycle complet de verification : collecte des annonces
+Vinted, resolution du prix de reference, scoring, persistance en DB, et
+notification si le score depasse le seuil configure.
 
-Appelé périodiquement par le scheduler (app/scheduler.py), mais reste
-appelable manuellement (endpoint /admin/run-check-now) pour débogage.
+Appele periodiquement par le scheduler (app/scheduler.py), mais reste
+appelable manuellement (endpoint /admin/run-check-now) pour debogage.
 """
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Optional
 
-from sqlalchemy.orm import Session
 from sqlalchemy import nullslast, select
+from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.collectors.cardmarket_prices import CardmarketPriceClient
-from app.collectors.ebay_browse import EbayBrowseClient
 from app.collectors.vinted_scraper import VintedScraper, VintedBlockedError
-from app.core.language_filter import looks_non_french
-from app.models import Listing, SourcePlatform, ListingStatus, PriceReference, NotificationSent
+from app.core.language_filter import detect_language
+from app.matching.onepiece import find_codes, is_one_piece, looks_fake
+from app.models import Listing, SourcePlatform, ListingStatus, NotificationSent
 from app.scoring.margin import calculate_margin, normalize_margin_ratio
 from app.scoring.quality_text import analyze_text_quality
 from app.scoring.card_appeal import detect_card_appeal
 from app.services import wishlist
-from app.services.price_index import find_price_for_listing, sync_series_batch
-from app.scoring.deal_score import calculate_deal_score, QualityBlend
-from app.scoring.seller_reliability import score_ebay_seller, score_vinted_seller
+from app.services.catalog import versions_of
+from app.services.pricing import find_price
+from app.settings_service import load_app_settings
+from app.scoring.deal_score import DealScoreWeights, QualityBlend, calculate_deal_score
+from app.scoring.seller_reliability import score_vinted_seller
 from app.vision.quality_vision import analyze_card_photos
 from app.notifications.telegram import send_telegram_message, format_deal_alert
 from app.notifications.email_notif import send_email_notification, format_deal_alert_html
 
 logger = logging.getLogger(__name__)
-
-PRICE_CACHE_MAX_AGE = timedelta(days=1)
 
 # Plafond de score des annonces dont le prix de reference n'est PAS fiable.
 # Le score brut est ramene dans la bande 0-60 plutot que simplement coupe :
@@ -43,93 +42,33 @@ PRICE_CACHE_MAX_AGE = timedelta(days=1)
 # une annonce dont il est incapable d'etablir la valeur.
 UNCERTAIN_SCORE_CAP = 60.0
 
-_cardmarket_client = CardmarketPriceClient()
 _vinted_scraper = VintedScraper(request_delay_seconds=settings.vinted_request_delay_seconds)
 
-# Cache en mémoire du price guide en masse (voir collectors/cardmarket_prices.py
-# > fetch_bulk_price_guide). Chargé une fois par process et rafraîchi au plus
-# 1x/jour ; reste vide (et donc simplement ignoré) si
-# CARDMARKET_BULK_PRICE_GUIDE_URL n'est pas configuré.
-_bulk_price_guide: dict = {}
-_bulk_price_guide_loaded_at: Optional[datetime] = None
 
-# Cache équivalent pour ZebraDex (voir collectors/zebradex_prices.py) :
-# fusion de toutes les pages série configurées dans ZEBRADEX_SERIES_URLS.
-# Vide (et donc ignoré) si non configuré.
-_zebradex_prices: dict = {}
-_zebradex_prices_loaded_at: Optional[datetime] = None
-
-
-def _maybe_refresh_bulk_price_guide():
-    global _bulk_price_guide, _bulk_price_guide_loaded_at
-    if not settings.cardmarket_bulk_price_guide_url:
-        return
-    if (
-        _bulk_price_guide_loaded_at
-        and datetime.utcnow() - _bulk_price_guide_loaded_at < PRICE_CACHE_MAX_AGE
-    ):
-        return
-    prices = _cardmarket_client.fetch_bulk_price_guide(settings.cardmarket_bulk_price_guide_url)
-    if prices:
-        _bulk_price_guide = prices
-        _bulk_price_guide_loaded_at = datetime.utcnow()
-        logger.info("Cardmarket: price guide en masse rechargé (%d cartes)", len(prices))
-
-
-def _maybe_refresh_zebradex_cache():
-    global _zebradex_prices, _zebradex_prices_loaded_at
-    if not settings.zebradex_series_urls:
-        return
-    if (
-        _zebradex_prices_loaded_at
-        and datetime.utcnow() - _zebradex_prices_loaded_at < PRICE_CACHE_MAX_AGE
-    ):
-        return
-    merged: dict = {}
-    for url in settings.zebradex_series_urls:
-        merged.update(_zebradex_client.fetch_series_prices(url))
-    if merged:
-        _zebradex_prices = merged
-        _zebradex_prices_loaded_at = datetime.utcnow()
-        logger.info("ZebraDex: %d cartes chargées depuis %d série(s)",
-                     len(merged), len(settings.zebradex_series_urls))
-
-
-def _lookup_cardmarket_price(match) -> Optional[float]:
-    """Price guide en masse si dispo, sinon lookup carte par carte."""
-    _maybe_refresh_bulk_price_guide()
-    if match.card_slug in _bulk_price_guide:
-        return _bulk_price_guide[match.card_slug]
-
-    price_result = _cardmarket_client.fetch_reference_price(expansion_slug="", card_slug=match.card_slug)
-    if price_result is None:
+def _is_unwanted(db: Session, title: str, description: str = "") -> Optional[str]:
+    """Raison d'ecarter une annonce, ou None. Le jeu et la contrefacon
+    d'abord : ce sont les signaux les plus surs."""
+    text = f"{title or ''} {description or ''}"
+    if not is_one_piece(text):
+        return "autre jeu"
+    if looks_fake(text):
+        return "contrefacon"
+    if not settings.french_only:
         return None
-    return price_result.trend_price_eur or price_result.avg_30d_price_eur
+    verdict = detect_language(title, description)
+    if verdict.is_french or verdict.confidence == "low":
+        return None
+    if verdict.language == "en" and _english_only(db, title):
+        # Avant l'OP-09 le jeu n'existait pas en francais : refuser l'anglais
+        # reviendrait a cacher toutes les cartes de ces extensions.
+        return None
+    return f"langue ({verdict.language})"
 
 
-def _lookup_zebradex_price(match) -> Optional[float]:
-    _maybe_refresh_zebradex_cache()
-    return _zebradex_prices.get(match.card_slug)
-
-
-def _get_or_fetch_reference_price(db: Session, title: str, description: str = "") -> tuple:
-    """
-    Resout le prix de reference depuis l'index local (voir
-    services/price_index.py). Retourne (prix, libelle_source, detail_dict)
-    ou (None, None, None).
-
-    Change le 04/08/2026 : avant, chaque annonce declenchait une requete
-    Cardmarket carte-par-carte qui echouait presque toujours (l'URL exige
-    l'extension exacte, indevinable depuis un titre Vinted). Desormais
-    l'index ZebraDex complet est construit en tache de fond et le matching
-    se fait en local, sans requete reseau par annonce.
-    """
-    match = find_price_for_listing(db, title, description)
-    if match is None:
-        return None, None, None
-    detail = match.to_dict()
-    label = f"{match.row.source} ({detail['confidence']})"
-    return match.row.price_eur, label, detail
+def _english_only(db: Session, title: str) -> bool:
+    codes = find_codes(title)
+    cards = [c for found in versions_of(db, codes).values() for c in found]
+    return bool(cards) and all(c.set.language == "en" for c in cards)
 
 
 def _resolve_reference_price(db: Session, listing: Listing) -> tuple:
@@ -168,23 +107,25 @@ def _resolve_reference_price(db: Session, listing: Listing) -> tuple:
     if listing.manual_status == "wrong_card":
         return None, None, None
 
-    return _get_or_fetch_reference_price(db, listing.title, listing.description or "")
+    return _find_reference_price(db, listing.title, listing.description or "", listing.price)
+
+
+def _find_reference_price(db: Session, title: str, description: str = "",
+                          asked: Optional[float] = None) -> tuple:
+    detail = find_price(db, title, description, asked)
+    if detail is None:
+        return None, None, None
+    return detail["price_eur"], f"cardmarket ({detail['confidence']})", detail
 
 
 def _score_listing(db: Session, listing: Listing, skip_vision: bool = False):
     """`skip_vision=True` sert au repassage des annonces sans prix : on
     reutilise le score vision deja calcule au lieu de rappeler (et de
     repayer) l'API pour une photo qu'on a deja analysee."""
-    # Filtre langue (activé par défaut, voir FRENCH_ONLY dans .env) : le
-    # plus tôt possible, avant même de dépenser un appel Cardmarket/vision,
-    # pour ne pas payer à analyser des annonces qu'on ignorera de toute
-    # façon. Ne détecte que les indices EXPLICITES de langue étrangère dans
-    # le titre (voir app/core/language_filter.py) — un titre qui ne dit
-    # rien est traité comme probablement français, pas comme suspect.
-    # Une annonce que l'utilisateur a lui-meme examinee ne doit plus etre
-    # ecartee automatiquement : s'il l'a corrigee, c'est qu'il la veut.
-    if (settings.french_only and not listing.manual_reviewed_at
-            and looks_non_french(listing.title, listing.description)):
+    # Au plus tot, avant de depenser un appel vision. Une annonce que
+    # l'utilisateur a lui-meme examinee n'est plus ecartee automatiquement :
+    # s'il l'a corrigee, c'est qu'il la veut.
+    if not listing.manual_reviewed_at and _is_unwanted(db, listing.title, listing.description):
         listing.status = ListingStatus.IGNORED
         listing.scored_at = datetime.utcnow()
         db.commit()
@@ -198,8 +139,6 @@ def _score_listing(db: Session, listing: Listing, skip_vision: bool = False):
 
     appeal = detect_card_appeal(listing.title, listing.description)
     listing.rarity_tier = appeal["rarity_tier"]
-    listing.is_vintage = appeal["is_vintage"]
-    listing.is_popular_pokemon = appeal["is_popular_pokemon"]
 
     # NB coût : contrairement à la version précédente, l'analyse vision
     # tourne maintenant pour toute annonce avec photos dès que la clé est
@@ -235,6 +174,8 @@ def _score_listing(db: Session, listing: Listing, skip_vision: bool = False):
         and vision_result
         and vision_result.printed_language
         and vision_result.printed_language not in ("français", "francais", "french")
+        and not listing.manual_reviewed_at
+        and not _english_only(db, f"{listing.title} {vision_result.printed_set_number}")
     ):
         listing.status = ListingStatus.IGNORED
         listing.scored_at = datetime.utcnow()
@@ -242,14 +183,14 @@ def _score_listing(db: Session, listing: Listing, skip_vision: bool = False):
         return
 
     # Filet de rattrapage : si le titre de l'annonce n'a pas suffi à trouver
-    # un prix de référence (ex: "Lot cartes pokémon TBE" très générique) mais
-    # que l'analyse vision a pu lire un nom/numéro directement sur la carte
-    # avec une confiance correcte, on retente avec cette identification —
-    # souvent plus fiable qu'un titre écrit à la va-vite par un particulier.
+    # un prix de référence (ex: "Carte One Piece Luffy rare", sans code) mais
+    # que l'analyse vision a pu lire le code imprimé en bas de la carte, on
+    # retente avec ce code. La version annoncée dans le titre est conservée.
     if reference_price is None and vision_result and vision_result.ocr_confidence in ("medium", "high"):
-        ocr_text = f"{vision_result.printed_name} {vision_result.printed_set_number}".strip()
-        if ocr_text:
-            reference_price, source_label, price_detail = _get_or_fetch_reference_price(db, ocr_text)
+        if find_codes(vision_result.printed_set_number):
+            reference_price, source_label, price_detail = _find_reference_price(
+                db, f"{listing.title} {vision_result.printed_set_number}", "", listing.price
+            )
             if reference_price is not None:
                 source_label = f"{source_label} (via OCR photo)"
 
@@ -287,8 +228,7 @@ def _score_listing(db: Session, listing: Listing, skip_vision: bool = False):
         listing.price_low_eur = price_detail.get("price_low_eur")
         listing.price_high_eur = price_detail.get("price_high_eur")
         listing.price_match_confidence = price_detail.get("confidence")
-        # La rarete officielle ZebraDex est plus fiable que la detection
-        # par mots-cles du titre : elle a la priorite quand disponible.
+        # La rarete officielle prime sur la detection par mots-cles.
         if price_detail.get("rarity"):
             listing.rarity_tier = price_detail["rarity"]
 
@@ -303,8 +243,8 @@ def _score_listing(db: Session, listing: Listing, skip_vision: bool = False):
 
     # Une marge calculee sur un prix de reference douteux n'est pas une
     # information : c'est un chiffre inventé. Quand le rapprochement est
-    # incertain (nom seul, plusieurs cartes homonymes aux prix tres
-    # differents, variante qui ne correspond pas), la marge reste AFFICHEE
+    # incertain (version annoncee absente du catalogue, prix trop bas pour
+    # etre vrai), la marge reste AFFICHEE
     # a titre indicatif mais ne pese plus dans le score - sinon ce sont
     # justement les rapprochements les plus fragiles qui trustent le haut
     # du classement, avec des "+63 EUR" qui n'existent pas.
@@ -313,25 +253,20 @@ def _score_listing(db: Session, listing: Listing, skip_vision: bool = False):
 
     quality_blend = QualityBlend(text_score=text_quality.score, vision_score=vision_score)
 
-    if listing.source == SourcePlatform.EBAY:
-        seller_result = score_ebay_seller(
-            feedback_percentage=None,  # renseigné directement dans la collecte, voir run_ebay_check
-            feedback_score=None,
-        )
-    else:
+    if listing.seller_reliability_score is None:   # sinon : deja note a la collecte
         seller_result = score_vinted_seller(review_count=None, average_rating=None)
-
-    if listing.seller_reliability_score is not None:
-        # déjà calculé lors de la collecte (on a les vraies données là-bas)
-        pass
-    else:
         listing.seller_reliability_score = seller_result.score
         listing.seller_reliability_detail = seller_result.detail
 
+    app_settings = load_app_settings(db)
     score_brut = min(100.0, calculate_deal_score(
         margin_score_0_100=margin_score,
         quality_blend=quality_blend,
         seller_score_0_100=listing.seller_reliability_score or 50.0,
+        weights=DealScoreWeights(
+            margin=app_settings["margin_weight"], quality=app_settings["quality_weight"],
+            seller=app_settings["seller_weight"],
+        ),
     ) + appeal["appeal_bonus"])
     listing.deal_score = (
         round(score_brut * UNCERTAIN_SCORE_CAP / 100.0, 1) if prix_doute else score_brut
@@ -341,7 +276,8 @@ def _score_listing(db: Session, listing: Listing, skip_vision: bool = False):
     db.commit()
 
 
-def _maybe_notify(db: Session, listing: Listing, threshold: float):
+def _maybe_notify(db: Session, listing: Listing):
+    threshold = load_app_settings(db)["deal_score_threshold"]
     if listing.deal_score is None or listing.deal_score < threshold:
         return
     if listing.status == ListingStatus.NOTIFIED:
@@ -362,7 +298,7 @@ def _maybe_notify(db: Session, listing: Listing, threshold: float):
             smtp_user=settings.smtp_user,
             smtp_password=settings.smtp_password,
             to_address=settings.notification_email_to,
-            subject=f"🔥 Bonne affaire Pokémon (score {listing.deal_score:.0f})",
+            subject=f"🔥 Bonne affaire One Piece (score {listing.deal_score:.0f})",
             body=format_deal_alert_html(listing),
         )
         db.add(NotificationSent(listing_id=listing.id, channel="email", success=ok))
@@ -371,57 +307,6 @@ def _maybe_notify(db: Session, listing: Listing, threshold: float):
     if sent_any:
         listing.status = ListingStatus.NOTIFIED
     db.commit()
-
-
-def run_ebay_check(db: Session):
-    if not settings.ebay_client_id or not settings.ebay_client_secret:
-        logger.info("eBay: clés absentes, module désactivé pour ce cycle")
-        return
-
-    client = EbayBrowseClient(
-        client_id=settings.ebay_client_id,
-        client_secret=settings.ebay_client_secret,
-        marketplace_id=settings.ebay_marketplace_id,
-        use_sandbox=settings.ebay_use_sandbox,
-    )
-    try:
-        results = client.search_pokemon_listings(keywords="pokemon carte francais")
-    except Exception as exc:  # on isole les pannes d'une source de l'autre
-        logger.error("eBay: cycle de collecte échoué (%s)", exc)
-        return
-
-    for item in results:
-        existing = db.query(Listing).filter_by(
-            source=SourcePlatform.EBAY, external_id=item.item_id
-        ).first()
-        if existing:
-            existing.last_seen_at = datetime.utcnow()
-            db.commit()
-            continue
-
-        seller_result = score_ebay_seller(
-            feedback_percentage=item.seller_feedback_percentage,
-            feedback_score=item.seller_feedback_score,
-        )
-
-        listing = Listing(
-            source=SourcePlatform.EBAY,
-            external_id=item.item_id,
-            title=item.title,
-            description="",  # Browse API search results n'incluent pas la description complète
-            url=item.item_web_url,
-            price=item.price,
-            shipping_price=item.shipping_cost or 0.0,
-            currency=item.currency,
-            photo_urls=[item.image_url] if item.image_url else [],
-            seller_username=item.seller_username,
-            seller_reliability_score=seller_result.score,
-            seller_reliability_detail=seller_result.detail,
-        )
-        db.add(listing)
-        db.commit()
-        _score_listing(db, listing)
-        _maybe_notify(db, listing, threshold=settings.default_deal_score_threshold)
 
 
 def run_vinted_check(db: Session):
@@ -437,10 +322,10 @@ def run_vinted_check(db: Session):
     # nouveau, vérifier avec /api/admin/debug-vinted en changeant le tri.
     results = []
     try:
-        results += _vinted_scraper.search_pokemon_listings(
+        results += _vinted_scraper.search_listings(
             search_text=settings.vinted_search_text, sort_order="newest_first"
         )
-        results += _vinted_scraper.search_pokemon_listings(
+        results += _vinted_scraper.search_listings(
             search_text=settings.vinted_search_text, sort_order="price_low_to_high"
         )
     except VintedBlockedError as exc:
@@ -481,7 +366,7 @@ def run_vinted_check(db: Session):
         db.add(listing)
         db.commit()
         _score_listing(db, listing)
-        _maybe_notify(db, listing, threshold=settings.default_deal_score_threshold)
+        _maybe_notify(db, listing)
 
 
 def _existing_by_external_id(db: Session, source, external_ids: list) -> dict:
@@ -502,9 +387,9 @@ def run_targeted_search(
     db: Session, query: str, limit: int = 60, on_progress=None, skip_vision: bool = False,
 ) -> list:
     """
-    Recherche A LA DEMANDE sur un terme precis (ex: "Pikachu", "Dracaufeu
-    ex", un code de set...), contrairement a run_ebay_check/run_vinted_check
-    qui tournent en tache de fond sur le terme generique de config.
+    Recherche A LA DEMANDE sur un terme precis (ex: "Nami", "OP09-119"),
+    contrairement a run_vinted_check qui tourne en tache de fond sur le terme
+    generique de config.
 
     Duree typique : 1 a 5 minutes. C'est pour cette raison qu'elle n'est PAS
     appelee directement depuis la requete HTTP mais via un job de fond (voir
@@ -519,13 +404,16 @@ def run_targeted_search(
         if on_progress:
             on_progress(message)
 
+    # Sans le nom du jeu, « Nami » ou « Shanks » ramene des figurines et des
+    # vetements.
+    vinted_query = query if "one piece" in query.lower() else f"one piece {query}"
     matched_keys = set()
 
     if settings.vinted_enabled:
         progress("Recherche sur Vinted…")
         try:
-            vinted_results = _vinted_scraper.search_pokemon_listings(
-                search_text=query, sort_order="newest_first"
+            vinted_results = _vinted_scraper.search_listings(
+                search_text=vinted_query, sort_order="newest_first"
             )
         except VintedBlockedError as exc:
             logger.warning("Recherche ciblee Vinted: %s", exc)
@@ -571,60 +459,7 @@ def run_targeted_search(
             db.add(listing)
             db.commit()
             _score_listing(db, listing, skip_vision=skip_vision)
-            _maybe_notify(db, listing, threshold=settings.default_deal_score_threshold)
-
-    if settings.ebay_client_id and settings.ebay_client_secret:
-        progress("Recherche sur eBay…")
-        try:
-            client = EbayBrowseClient(
-                client_id=settings.ebay_client_id,
-                client_secret=settings.ebay_client_secret,
-                marketplace_id=settings.ebay_marketplace_id,
-                use_sandbox=settings.ebay_use_sandbox,
-            )
-            ebay_results = client.search_pokemon_listings(keywords=f"pokemon carte {query}")
-        except Exception as exc:
-            logger.error("Recherche ciblee eBay echouee (%s)", exc)
-            ebay_results = []
-
-        known = _existing_by_external_id(
-            db, SourcePlatform.EBAY, [item.item_id for item in ebay_results]
-        )
-        seen_at = datetime.utcnow()
-        new_items = []
-        for item in ebay_results:
-            matched_keys.add((SourcePlatform.EBAY, item.item_id))
-            existing = known.get(item.item_id)
-            if existing:
-                existing.last_seen_at = seen_at
-            else:
-                new_items.append(item)
-        db.commit()
-
-        for position, item in enumerate(new_items, start=1):
-            progress(f"eBay : analyse de l'annonce {position}/{len(new_items)}…")
-            seller_result = score_ebay_seller(
-                feedback_percentage=item.seller_feedback_percentage,
-                feedback_score=item.seller_feedback_score,
-            )
-            listing = Listing(
-                source=SourcePlatform.EBAY,
-                external_id=item.item_id,
-                title=item.title,
-                description="",
-                url=item.item_web_url,
-                price=item.price,
-                shipping_price=item.shipping_cost or 0.0,
-                currency=item.currency,
-                photo_urls=[item.image_url] if item.image_url else [],
-                seller_username=item.seller_username,
-                seller_reliability_score=seller_result.score,
-                seller_reliability_detail=seller_result.detail,
-            )
-            db.add(listing)
-            db.commit()
-            _score_listing(db, listing, skip_vision=skip_vision)
-            _maybe_notify(db, listing, threshold=settings.default_deal_score_threshold)
+            _maybe_notify(db, listing)
 
     if not matched_keys:
         return []
@@ -655,17 +490,12 @@ def rescore_unpriced_listings(
     Repasse sur les annonces mal loties et retente le rapprochement :
     - celles restees SANS prix de reference ;
     - avec `include_uncertain`, celles dont le prix a ete trouve en
-      confiance "faible" (nom seul, plusieurs cartes homonymes) : ce sont
-      souvent des prix carrement FAUX, pas juste imprecis, et sans ce
-      repassage ils ne se corrigeaient jamais.
+      confiance "faible" (version inconnue, prix suspect).
 
-    Indispensable pour deux raisons : l'index de prix se construit
-    progressivement (une annonce collectee avant sa serie n'avait aucune
-    chance d'etre reconnue), et le moteur de matching s'ameliore avec le
-    temps. Sans ce repassage, une annonce mal identifiee une fois l'etait
-    pour toujours - alors que le bandeau du dashboard promet exactement
-    l'inverse ("les annonces sans prix seront recalculees au fur et a
-    mesure").
+    Indispensable pour deux raisons : une nouvelle extension arrive au
+    catalogue apres ses premieres annonces, et la lecture des titres
+    s'ameliore avec le temps. Sans ce repassage, une annonce mal identifiee
+    une fois l'etait pour toujours.
 
     Les annonces les plus anciennement scorees passent en premier : ca fait
     tourner la file au lieu de reexaminer sans cesse les memes.
@@ -708,40 +538,27 @@ def rescore_unpriced_listings(
     return {"examined": len(listings), "recovered": recovered, "corrected": corrected}
 
 
-def refilter_language(db: Session, limit: int = 2000) -> dict:
+def refilter_listings(db: Session, limit: int = 2000) -> dict:
     """
-    Repasse le filtre de langue sur les annonces DEJA en base.
+    Repasse les filtres (jeu, contrefacon, langue) sur les annonces DEJA en
+    base.
 
-    Necessaire parce que le filtre s'ameliore avec le temps, alors qu'une
-    annonce n'est evaluee qu'une fois, a la collecte. Sans ce passage, une
-    carte japonaise ou anglaise entree avant l'amelioration reste affichee
-    pour toujours - y compris en tete des resultats, ce qui est le pire cas
-    (constate le 25/08/2026 : une carte anglaise arrivait n1 avec un score
-    de 97).
-
-    Tres bon marche : aucune requete reseau, aucun scoring, on ne lit que le
-    titre et la description deja stockes.
+    Necessaire parce qu'ils s'ameliorent avec le temps, alors qu'une annonce
+    n'est evaluee qu'une fois, a la collecte. Tres bon marche : aucune requete
+    vers Vinted, aucun scoring.
     """
     listings = (
-        db.query(Listing)
-        .filter(Listing.status != ListingStatus.IGNORED)
-        .limit(limit)
-        .all()
+        db.query(Listing).filter(Listing.status != ListingStatus.IGNORED).limit(limit).all()
     )
-
     exclues = 0
     for listing in listings:
         if listing.manual_reviewed_at:
             continue  # l'utilisateur a tranche lui-meme sur cette annonce
-        if looks_non_french(listing.title, listing.description):
+        if _is_unwanted(db, listing.title, listing.description):
             listing.status = ListingStatus.IGNORED
             exclues += 1
     db.commit()
-
-    logger.info(
-        "Filtre langue : %d annonce(s) reexaminee(s), %d ecartee(s) comme non francaises",
-        len(listings), exclues,
-    )
+    logger.info("Filtres : %d annonce(s) reexaminee(s), %d ecartee(s)", len(listings), exclues)
     return {"examined": len(listings), "excluded": exclues}
 
 
@@ -759,8 +576,6 @@ def check_vinted_availability(db: Session, limit: int = 10, pool: int = 200) -> 
     tourne pour de bon et que le vivier entier soit couvert en une
     vingtaine de cycles.
 
-    Ne concerne que Vinted : eBay garde ses annonces terminees en ligne,
-    leurs liens restent donc valides.
     """
     # Deux etages, et non un simple tri par score : trier uniquement par
     # score ferait reverifier les 10 MEMES annonces a chaque cycle, sans
@@ -830,44 +645,21 @@ def check_vinted_availability(db: Session, limit: int = 10, pool: int = 200) -> 
 
 def run_full_check(db: Session):
     logger.info("=== Debut du cycle de verification ===")
-
-    # NB (05/08/2026) : collecte (eBay/Vinted) D'ABORD, index de prix
-    # ZebraDex ENSUITE. L'ordre precedent retardait Vinted/eBay de
-    # plusieurs heures tant que l'index progressif (6 series/cycle sur
-    # 158) n'avait pas avance. Les annonces sans prix restent visibles et
-    # seront recalculees au fur et a mesure.
-    run_ebay_check(db)
     run_vinted_check(db)
 
-    try:
-        summary = sync_series_batch(db, batch_size=settings.zebradex_batch_size)
-        logger.info(
-            "Index prix : +%d serie(s), %d cartes en base, %d serie(s) restantes",
-            summary["series_synced"], summary["total_prices_in_index"],
-            summary["series_never_synced_remaining"],
-        )
-    except Exception as exc:
-        db.rollback()
-        logger.error("Index prix : synchronisation echouee (%s) - collecte poursuivie", exc)
-
-    # Apres avoir enrichi l'index, on retente les annonces restees sans
-    # prix : c'est ce qui rend visible l'avancement de l'indexation sur les
-    # annonces deja collectees.
+    # Les prix changent chaque jour et le catalogue s'enrichit : on retente
+    # les annonces restees sans prix ou au prix douteux.
     try:
         rescore_unpriced_listings(db)
     except Exception as exc:
         db.rollback()
         logger.error("Repassage des annonces sans prix echoue (%s)", exc)
 
-    # Le filtre de langue s'ameliore avec le temps, mais une annonce n'est
-    # evaluee qu'a la collecte : sans ce passage, les cartes etrangeres
-    # entrees avant une amelioration resteraient affichees indefiniment.
-    if settings.french_only:
-        try:
-            refilter_language(db)
-        except Exception as exc:
-            db.rollback()
-            logger.error("Repassage du filtre de langue echoue (%s)", exc)
+    try:
+        refilter_listings(db)
+    except Exception as exc:
+        db.rollback()
+        logger.error("Repassage des filtres echoue (%s)", exc)
 
     # Une carte recherchee par cycle, puis les alertes. Analyse photo sautee :
     # elle est payante, et la carte est deja identifiee par son numero.

@@ -1,63 +1,70 @@
-import sys
-import os
+"""
+Detection de langue des annonces.
+
+Ce qui doit etre GARDE compte autant que ce qui doit etre ecarte : un filtre
+trop zele fait disparaitre de vraies bonnes affaires francaises sans que l'on
+sache pourquoi.
+"""
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
-from app.core.language_filter import looks_non_french
+from app.core.language_filter import detect_language, looks_non_french
 
 
-class TestLanguageFilter(unittest.TestCase):
-    def test_plain_french_title_not_flagged(self):
-        self.assertFalse(looks_non_french("Dracaufeu 4/102 très bon état"))
+class TestAnnoncesEtrangeresEcartees(unittest.TestCase):
+    def test_langue_reconnue(self):
+        for titre, langue in (
+            ("Luffy carte anglaise rare", "en"),
+            ("Zoro english card", "en"),
+            ("Luffy OP05-119 EN", "en"),
+            ("Luffy (EN) OP05-119", "en"),
+            ("Raikou holo eng swirl", "en"),
+            ("Luffy original trading card - Near Mint", "en"),
+            ("Nami version japonaise", "ja"),
+            ("Luffy OP05-119 japanese", "ja"),
+            ("Luffy OP05-119 JAP", "ja"),
+            ("Shanks OP09-004 JPN Mint", "ja"),
+            ("Shanks JP OP09-004", "ja"),
+            ("Nami KOR promo", "ko"),
+            ("One Piece Karte Luffy Einzelkarte Sammelkarte", "de"),
+            ("Carta One Piece condizioni ottime", "it"),
+            ("Luffy SR del set OP05", "it"),
+            ("Zoro ITA OP01-025", "it"),
+            ("Ace kaart graad 9.5", "nl"),
+        ):
+            with self.subTest(titre):
+                verdict = detect_language(titre)
+                self.assertTrue(looks_non_french(titre))
+                self.assertEqual(verdict.language, langue)
+                self.assertTrue(verdict.reasons)
 
-    def test_common_french_words_not_falsely_flagged(self):
-        # "en" et "de" sont des mots français ordinaires : ne doivent PAS
-        # déclencher le filtre à eux seuls.
-        self.assertFalse(looks_non_french("Carte en très bon état de collection"))
+    def test_alphabet_non_latin(self):
+        for titre in ("モンキー・D・ルフィ 美品", "원피스 카드", "海贼王 卡片"):
+            self.assertTrue(looks_non_french(titre), titre)
 
-    def test_explicit_english_flagged(self):
-        self.assertTrue(looks_non_french("Zekrom carte anglaise rare"))
-        self.assertTrue(looks_non_french("Zekrom english card"))
+    def test_description_aussi_analysee(self):
+        self.assertTrue(looks_non_french("Luffy", "État japonais, très bon état"))
 
-    def test_explicit_japanese_flagged(self):
-        self.assertTrue(looks_non_french("Pikachu version japonaise"))
 
-    def test_condition_field_also_checked(self):
-        self.assertTrue(looks_non_french("Zekrom", "État japonais, très bon état"))
+class TestAnnoncesFrancaisesGardees(unittest.TestCase):
+    def test_titres_ordinaires(self):
+        for titre in (
+            "Luffy OP09-119 très bon état",
+            "Carte en très bon état de collection",
+            "Carte EN très bon état de collection",
+            "Lot DE 10 cartes One Piece neuves Fr",
+            "One Piece Card Game OP09 Nami",
+            "Barbe Noire Full Art OP09-093 – Near Mint – FR",
+            "Luffy carte française VF original trading card",
+            "carte enjpolie fictive",
+            "One Piece",
+            "",
+        ):
+            with self.subTest(titre):
+                self.assertFalse(looks_non_french(titre))
 
-    def test_none_and_empty_inputs_handled(self):
+    def test_entrees_vides(self):
         self.assertFalse(looks_non_french(None, "", None))
-
-    def test_generic_short_title_not_flagged(self):
-        self.assertFalse(looks_non_french("Pokémon"))
 
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class TestLanguageFilterV2(unittest.TestCase):
-    def test_japanese_script_detected(self):
-        self.assertTrue(looks_non_french("ピカチュウ 美品"))
-
-    def test_korean_script_detected(self):
-        self.assertTrue(looks_non_french("포켓몬 카드"))
-
-    def test_chinese_script_detected(self):
-        self.assertTrue(looks_non_french("宝可梦 卡片"))
-
-    def test_short_token_jp_detected(self):
-        self.assertTrue(looks_non_french("Dracaufeu JP set de base"))
-
-    def test_short_token_kr_detected(self):
-        self.assertTrue(looks_non_french("Pikachu KR promo"))
-
-    def test_jp_does_not_match_inside_other_word(self):
-        self.assertFalse(looks_non_french("carte enjpolie fictive"))
-
-    def test_generic_french_title_still_passes(self):
-        self.assertFalse(looks_non_french("Carte Pokémon Dracaufeu très bon état"))
-
-    def test_empty_still_passes(self):
-        self.assertFalse(looks_non_french("", None))

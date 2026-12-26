@@ -8,7 +8,7 @@ from app.collectors.vinted_scraper import VintedScraper
 
 
 FIXTURE_HTML = """
-<html><head><title>Cartes Pokémon</title></head>
+<html><head><title>Cartes One Piece</title></head>
 <body>
 <div id="app">contenu visible non pertinent</div>
 <script id="__NEXT_DATA__" type="application/json">
@@ -19,17 +19,17 @@ FIXTURE_HTML = """
         "items": [
           {
             "id": 111222333,
-            "title": "Dracaufeu 4/102 Base Set",
+            "title": "Luffy OP09-119 SEC",
             "price": {"amount": "45.0", "currency_code": "EUR"},
-            "url": "https://www.vinted.fr/items/111222333-dracaufeu",
+            "url": "https://www.vinted.fr/items/111222333-luffy",
             "photo": {"url": "https://images.vinted.net/photo1.jpg"},
             "user": {"login": "collectionneur75", "feedback_count": 12, "feedback_reputation": 4.8}
           },
           {
             "id": 444555666,
-            "title": "Pikachu Illustrator FAKE",
+            "title": "Nami OP09-050 FAKE",
             "price": {"amount": "9999.0", "currency_code": "EUR"},
-            "url": "https://www.vinted.fr/items/444555666-pikachu",
+            "url": "https://www.vinted.fr/items/444555666-nami",
             "photo": {"url": "https://images.vinted.net/photo2.jpg"},
             "user": {"login": "newseller", "feedback_count": 0, "feedback_reputation": null}
           }
@@ -64,7 +64,7 @@ class TestVintedJsonExtraction(unittest.TestCase):
         items = self.scraper._walk_for_items(blob)
         parsed = self.scraper._parse_raw_item(items[0])
         self.assertEqual(parsed.item_id, "111222333")
-        self.assertEqual(parsed.title, "Dracaufeu 4/102 Base Set")
+        self.assertEqual(parsed.title, "Luffy OP09-119 SEC")
         self.assertAlmostEqual(parsed.price, 45.0)
         self.assertEqual(parsed.currency, "EUR")
         self.assertEqual(parsed.seller_username, "collectionneur75")
@@ -132,6 +132,17 @@ class TestVintedCatalogHtmlParsing(unittest.TestCase):
         by_id = {l.item_id: l for l in listings}
         self.assertEqual(by_id["9568927977"].title, "Pokémon")
         self.assertAlmostEqual(by_id["9568927977"].price, 20.00)
+
+    def test_missing_brand_and_escaped_characters(self):
+        """Un vendeur sur deux ne renseigne pas la marque, et Vinted echappe
+        guillemets et apostrophes dans l'attribut."""
+        page = (
+            '<a href="/items/77-luffy?referrer=catalog" data-testid="product-item-id-77--overlay-link" '
+            'title="Luffy &quot;Gear 5&quot;, l&#39;original, État: Très bon état, 5.00 €, 5.95 €" '
+            'target="_self">'
+        )
+        found = VintedScraper._parse_catalog_html(page)
+        self.assertEqual([(i.title, i.price) for i in found], [('Luffy "Gear 5", l\'original', 5.0)])
 
     def test_photo_url_matched_by_item_id(self):
         listings = VintedScraper._parse_catalog_html(REAL_CATALOG_SAMPLE)
