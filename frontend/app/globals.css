@@ -78,3 +78,73 @@ body {
   }
   html { scroll-behavior: auto; }
 }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* --- Panneau modal (composant Sheet) --- */
+.sheet {
+  width: 100%;
+  max-width: 34rem;
+  max-height: 92dvh;
+  margin: auto auto 0;
+  padding: 0;
+  overflow: hidden;
+  color: inherit;
+  background: #12141b;
+  border: 1px solid #252934;
+  border-radius: 20px 20px 0 0;
+  animation: sheet-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sheet:focus { outline: none; }
+.sheet::backdrop { background: rgba(5, 6, 9, 0.72); }
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } }
+@media (min-width: 768px) {
+  .sheet { margin: auto; border-radius: 20px; }
+}
+
+/* --- Classeur ---
+   Une page est une feuille de pochettes en plastique : fond sombre, soudures
+   claires entre les pochettes, et un reflet en biais posé PAR-DESSUS la
+   carte. C'est ce reflet qui fait lire « glissée dedans » et non « posée
+   sur ». */
+.binder-page {
+  position: relative;
+  padding: 10px 10px 10px 22px;
+  border-radius: 6px 12px 12px 6px;
+  background: linear-gradient(90deg, #0d0f15 0, #1a1d26 18px, #161922 100%);
+  box-shadow: inset 0 0 0 1px #2b303d, 0 12px 28px -14px rgba(0, 0, 0, 0.9);
+}
+/* Perforations côté anneaux. */
+.binder-page::before {
+  content: "";
+  position: absolute;
+  inset: 12% auto 12% 7px;
+  width: 7px;
+  background: radial-gradient(circle, #05060a 3px, transparent 3.5px) center / 7px 33.3% repeat-y;
+}
+.pocket {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 63 / 88;
+  padding: 3.5%;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.025);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+.pocket-full::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0.16) 0,
+    rgba(255, 255, 255, 0.03) 28%,
+    transparent 46%,
+    transparent 70%,
+    rgba(255, 255, 255, 0.07) 100%
+  );
+}

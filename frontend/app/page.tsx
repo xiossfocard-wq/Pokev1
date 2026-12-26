@@ -108,9 +108,8 @@ export default function DashboardPage() {
     }
   }
 
-  async function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
-    const q = searchInput.trim();
+  async function runSearch(raw: string) {
+    const q = raw.trim();
     if (q.length < 2) return;
     setSearching(true);
     setSearchError(null);
@@ -134,6 +133,18 @@ export default function DashboardPage() {
       }
     }
   }
+
+  // Lien « Chercher sur Vinted et eBay » d'une fiche carte : /?q=… lance la
+  // recherche à l'arrivée. L'adresse est nettoyée ensuite, pour qu'un simple
+  // rechargement ne relance pas plusieurs minutes de collecte.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (!q) return;
+    window.history.replaceState(null, "", "/");
+    setSearchInput(q);
+    runSearch(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function clearSearch() {
     setSearchQuery(null);
@@ -163,22 +174,28 @@ export default function DashboardPage() {
   return (
     <>
       <header className="sticky top-0 z-20 border-b border-ink-800 bg-ink-950/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
           <Link href="/" className="shrink-0">
             <span className="font-display text-lg leading-none text-parchment-100">Pokéradar</span>
-            <span className="ml-1.5 hidden font-mono text-[10px] uppercase tracking-[0.14em] text-ink-600 sm:inline">
+            <span className="ml-1.5 hidden font-mono text-[10px] uppercase tracking-[0.14em] text-ink-400 sm:inline">
               à pépites
             </span>
           </Link>
 
-          <form onSubmit={handleSearch} className="flex min-w-0 flex-1 gap-1.5">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              runSearch(searchInput);
+            }}
+            className="order-last flex w-full min-w-0 gap-1.5 sm:order-none sm:w-auto sm:flex-1"
+          >
             <input
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Chercher une carte : Pikachu, Dracaufeu ex, PAF 232…"
               aria-label="Chercher une carte sur Vinted et eBay"
-              className="min-w-0 flex-1 rounded-md border border-ink-700 bg-ink-800/80 px-3 py-1.5 text-sm text-parchment-100 placeholder:text-ink-600 focus:border-ember-500 focus:outline-none"
+              className="min-w-0 flex-1 rounded-md border border-ink-700 bg-ink-800/80 px-3 py-2 text-base text-parchment-100 placeholder:text-ink-400 focus:border-ember-500 sm:py-1.5 sm:text-sm focus:outline-none"
             />
             <button
               type="submit"
@@ -189,7 +206,7 @@ export default function DashboardPage() {
             </button>
           </form>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <button
               onClick={handleCheckNow}
               disabled={checking}
@@ -220,14 +237,14 @@ export default function DashboardPage() {
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-display text-xl text-parchment-100">
                 Résultats pour « {searchQuery} »
-                <span className="tabular ml-2 font-mono text-xs font-normal text-ink-600">
+                <span className="tabular ml-2 font-mono text-xs font-normal text-ink-400">
                   {searchResults.length}
                 </span>
               </h2>
               <button
                 type="button"
                 onClick={clearSearch}
-                className="rounded-md border border-ink-700 px-2.5 py-1 text-xs text-ink-600 transition-colors hover:border-ink-600 hover:text-parchment-100"
+                className="rounded-md border border-ink-700 px-2.5 py-1 text-xs text-ink-400 transition-colors hover:border-ink-600 hover:text-parchment-100"
               >
                 Retour au radar
               </button>
@@ -242,7 +259,7 @@ export default function DashboardPage() {
             {searching && (
               <div className="rounded-lg border border-dashed border-ink-700 px-4 py-8 text-center">
                 <p className="text-sm text-parchment-100">Recherche en direct sur Vinted et eBay</p>
-                <p className="mt-1 text-xs text-ink-600">
+                <p className="mt-1 text-xs text-ink-400">
                   Compte 1 à 6 minutes la première fois. Tu peux laisser la page ouverte.
                 </p>
                 {searchProgress && (
@@ -254,7 +271,7 @@ export default function DashboardPage() {
             {!searching && !searchError && searchResults.length === 0 && (
               <div className="rounded-lg border border-dashed border-ink-700 px-4 py-8 text-center">
                 <p className="text-sm text-parchment-100">Aucune annonce trouvée pour ce terme.</p>
-                <p className="mt-1 text-xs text-ink-600">Essaie un nom légèrement différent, ou reviens plus tard.</p>
+                <p className="mt-1 text-xs text-ink-400">Essaie un nom légèrement différent, ou reviens plus tard.</p>
               </div>
             )}
 
@@ -280,7 +297,7 @@ export default function DashboardPage() {
                   aria-pressed={mobileTab === tab}
                   onClick={() => setMobileTab(tab)}
                   className={`flex-1 rounded-md py-1.5 text-xs font-medium capitalize transition-colors ${
-                    mobileTab === tab ? "bg-ember-500/20 text-ember-400" : "bg-ink-800 text-ink-600"
+                    mobileTab === tab ? "bg-ember-500/20 text-ember-400" : "bg-ink-800 text-ink-400"
                   }`}
                 >
                   {tab}
@@ -321,9 +338,9 @@ export default function DashboardPage() {
           </>
         )}
 
-        <footer className="mt-12 space-y-1 border-t border-ink-800 pt-4 text-center text-[11px] text-ink-600">
+        <footer className="mt-12 space-y-1 border-t border-ink-800 pt-4 text-center text-[11px] text-ink-400">
           <p>Scores de qualité = estimations automatiques, pas un grading professionnel.</p>
-          <p>Prix de référence : ZebraDex (marché FR). Vérifie toujours l&apos;annonce et les photos avant d&apos;acheter.</p>
+          <p>Prix de référence : tendance Cardmarket, toutes langues. Vérifie toujours l&apos;annonce et les photos avant d&apos;acheter.</p>
         </footer>
       </main>
     </>

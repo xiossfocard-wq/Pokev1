@@ -10,6 +10,9 @@ module.exports = {
           800: "#1A1D26",
           700: "#252934",
           600: "#343A48",
+          // Texte secondaire : 600 est une teinte de bordure, illisible en
+          // texte sur fond sombre (contraste 1,7:1 ; ici 6,3:1).
+          400: "#8D95A8",
         },
         parchment: {
           100: "#EDEAE1",

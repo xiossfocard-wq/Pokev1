@@ -99,26 +99,59 @@ export type SortOrder = "asc" | "desc";
 // NEXT_PUBLIC_API_URL vers l'URL du backend déployé (ex: Render).
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+const ACCESS_CODE_KEY = "pokeradar.accessCode";
+
+/** Émis quand le serveur réclame le code d'accès (voir AccessGate). */
+export const ACCESS_REQUIRED_EVENT = "pokeradar:access-required";
+
+export const hasAccessCode = () => Boolean(localStorage.getItem(ACCESS_CODE_KEY));
+
+export function saveAccessCode(code: string) {
+  localStorage.setItem(ACCESS_CODE_KEY, code);
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly detail: string) {
+    super(message);
+  }
+}
+
+/** Appel brut : ajoute le code d'accès et transforme les échecs en ApiError. */
+export async function apiRequest(path: string, init?: RequestInit): Promise<Response> {
+  const code = typeof window === "undefined" ? null : localStorage.getItem(ACCESS_CODE_KEY);
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+    headers: {
+      "Content-Type": "application/json",
+      ...(code ? { "X-Access-Code": encodeURIComponent(code) } : {}),
+      ...(init?.headers || {}),
+    },
     cache: "no-store",
   });
   if (!res.ok) {
+    if (res.status === 401) window.dispatchEvent(new Event(ACCESS_REQUIRED_EVENT));
     // On remonte le detail renvoye par le backend quand il y en a un :
     // sans ca, toute erreur ressemblait a "la recherche a echoue", sans
     // moyen de savoir pourquoi depuis le navigateur.
     let detail = "";
     try {
       const body = await res.json();
-      detail = typeof body?.detail === "string" ? ` — ${body.detail}` : "";
+      detail = typeof body?.detail === "string" ? body.detail : "";
     } catch {
       /* corps non JSON : on garde juste le code HTTP */
     }
-    throw new Error(`Erreur API ${res.status} sur ${path}${detail}`);
+    throw new ApiError(
+      `Erreur API ${res.status} sur ${path}${detail ? ` — ${detail}` : ""}`,
+      res.status,
+      detail
+    );
   }
-  return res.json();
+  return res;
+}
+
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await apiRequest(path, init);
+  return res.status === 204 ? (undefined as T) : res.json();
 }
 
 export function fetchListings(params: {

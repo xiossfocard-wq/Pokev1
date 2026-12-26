@@ -24,7 +24,7 @@ function formatAge(minutes: number): string {
 /**
  * Quatre chiffres qui disent l'état du radar avant même de lire une carte :
  * combien d'affaires dépassent le seuil, combien d'annonces sont suivies,
- * où en est l'index de prix, et quand la dernière collecte a eu lieu.
+ * combien de cartes ont un prix de référence, et quand la dernière collecte a eu lieu.
  *
  * Le dernier est le plus important : l'hébergement gratuit endort le
  * serveur, et une collecte vieille de 13 heures change complètement la
@@ -60,12 +60,10 @@ export default function StatStrip({ listings, indexStatus, dealThreshold, loadin
       live: false,
     },
     {
-      label: "Index des prix",
-      value: indexStatus ? `${Math.round(indexStatus.progress_percent)} %` : null,
-      hint: indexStatus
-        ? `${indexStatus.cards_in_index.toLocaleString("fr-FR")} cartes · ${indexStatus.series_synced}/${indexStatus.series_known} séries`
-        : "",
-      tone: indexStatus && indexStatus.progress_percent >= 99 ? "text-moss-400" : "text-ember-400",
+      label: "Cartes cotées",
+      value: indexStatus ? indexStatus.cards_in_index.toLocaleString("fr-FR") : null,
+      hint: "base de comparaison des prix",
+      tone: "text-parchment-100",
       live: false,
     },
     {
@@ -84,7 +82,7 @@ export default function StatStrip({ listings, indexStatus, dealThreshold, loadin
           key={t.label}
           className="rounded-lg border border-ink-700 bg-ink-800/60 px-3.5 py-3 backdrop-blur-sm"
         >
-          <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-600">
+          <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-400">
             {t.live && <span className="live-dot h-1.5 w-1.5 rounded-full bg-moss-400" />}
             {t.label}
           </div>
@@ -95,7 +93,7 @@ export default function StatStrip({ listings, indexStatus, dealThreshold, loadin
               {t.value}
             </div>
           )}
-          <div className="mt-1 truncate text-[11px] text-ink-600">{t.hint}</div>
+          <div className="mt-1 truncate text-[11px] text-ink-400">{t.hint}</div>
         </div>
       ))}
     </div>

@@ -97,7 +97,7 @@ export default function ListingCard({
           {photo ? (
             <Image src={photo} alt={`Photo de l'annonce : ${listing.title}`} fill sizes="68px" className="object-cover" unoptimized />
           ) : (
-            <div className="flex h-full items-center justify-center px-1 text-center text-[9px] text-ink-600">
+            <div className="flex h-full items-center justify-center px-1 text-center text-[9px] text-ink-400">
               pas de photo
             </div>
           )}
@@ -111,7 +111,7 @@ export default function ListingCard({
           <div className="mt-1.5 flex flex-wrap gap-1">
             {listing.condition_tier && (
               <span
-                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${CONDITION_STYLES[listing.condition_tier] ?? "bg-ink-700 text-ink-600"}`}
+                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${CONDITION_STYLES[listing.condition_tier] ?? "bg-ink-700 text-ink-400"}`}
                 title="État déduit du texte de l'annonce"
               >
                 {listing.condition_tier}
@@ -140,13 +140,13 @@ export default function ListingCard({
               {formatEur(listing.price)}
             </span>
             {listing.shipping_price > 0 && (
-              <span className="text-ink-600">+{formatEur(listing.shipping_price)} port</span>
+              <span className="text-ink-400">+{formatEur(listing.shipping_price)} port</span>
             )}
             {listing.margin_net !== null && (
               <span
                 className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
                   uncertain
-                    ? "bg-ink-700 text-ink-600 line-through decoration-ink-600/60"
+                    ? "bg-ink-700 text-ink-400 line-through decoration-ink-600/60"
                     : marginPositive
                     ? "bg-moss-500/20 text-moss-400"
                     : "bg-rust-500/15 text-rust-400"
@@ -160,14 +160,14 @@ export default function ListingCard({
           </div>
 
           {hasNoPrice ? (
-            <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ink-600">
+            <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ink-400">
               <span className="inline-block h-2 w-2 rounded-full ring-1 ring-ink-600" />
               Prix marché introuvable
             </p>
           ) : (
             <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-[11px]">
               {meta && <span className={`inline-block h-2 w-2 rounded-full ${meta.dot}`} />}
-              <span className="text-ink-600">marché</span>
+              <span className="text-ink-400">marché</span>
               <span className="tabular font-mono font-semibold text-parchment-100">
                 {formatEur(listing.reference_price)}
               </span>
@@ -186,7 +186,7 @@ export default function ListingCard({
             </p>
           )}
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 text-[11px] text-ink-600">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 text-[11px] text-ink-400">
             {listing.quality_vision_score !== null ? (
               <span title="Estimation depuis les photos — pas un grading professionnel">
                 photo ~{Math.round(listing.quality_vision_score)}/100
@@ -212,7 +212,7 @@ export default function ListingCard({
         type="button"
         onClick={() => setPanelOpen((o) => !o)}
         aria-expanded={panelOpen}
-        className="flex w-full items-center justify-center gap-1.5 border-t border-ink-700 py-1.5 text-[11px] text-ink-600 transition-colors hover:text-ember-400 md:hidden"
+        className="flex w-full items-center justify-center gap-1.5 border-t border-ink-700 py-1.5 text-[11px] text-ink-400 transition-colors hover:text-ember-400 md:hidden"
       >
         {panelOpen ? "Fermer" : "Détail & corriger"}
         <span aria-hidden="true">{panelOpen ? "⌃" : "⌄"}</span>

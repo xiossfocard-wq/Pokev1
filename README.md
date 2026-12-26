@@ -1,7 +1,46 @@
 # Pokémon Deal Hunter
 
+Deux outils dans une même app, installable sur téléphone (menu du
+navigateur, « Ajouter à l'écran d'accueil ») :
+
+- **Ta collection** : tes cartes et leur valeur, tes classeurs, les séries à
+  compléter, les cartes que tu cherches, tes ventes.
+- **Le radar** : les bonnes affaires sur Vinted et eBay.
+
+## Collection
+
+| Onglet | Ce qu'on y fait |
+|---|---|
+| Collection | Valeur totale et évolution, tri, doubles, cartes à vendre, ventes conclues et bénéfice, sauvegarde et import CSV |
+| Séries | Toutes les extensions ; « Ajout rapide » enregistre une carte par appui |
+| Classeurs | Classeur libre (4, 9 ou 12 pochettes) où l'on range et déplace ses cartes, ou classeur d'extension qui se remplit seul et montre les manquantes |
+| Recherche | Recherche par numéro (`199/165`, `PAF 232`) ou par nom ; « Je la cherche » avec un prix maximum |
+| Radar | Le tableau des bonnes affaires, inchangé |
+
+**D'où viennent les cartes et les prix.** Le catalogue (noms français, images)
+et les prix viennent de [TCGdex](https://tcgdex.dev), une API ouverte et sans
+clé. Le prix affiché est la **tendance Cardmarket, toutes langues
+confondues** : ce n'est pas un prix propre aux cartes françaises. Pour une
+carte gradée ou une 1ère édition, « Valeur imposée » remplace ce prix.
+
+**Premier démarrage.** Le catalogue se télécharge en tâche de fond dès le
+lancement du backend, puis les prix avancent par lots de 300 cartes à chaque
+passage (`CATALOG_PRICE_BATCH`), en commençant par les cartes que tu possèdes
+ou cherches. Ouvrir une extension demande aussi ses prix.
+
+**Cartes recherchées.** À chaque cycle, le radar cherche une des cartes de ta
+liste sur Vinted et eBay, puis envoie une alerte Telegram ou email (si
+configurés) quand une annonce passe sous ton prix maximum. Une annonce n'est
+retenue que si son titre porte le numéro de la carte.
+
+**Protéger ta collection.** Définis `ACCESS_CODE` sur le backend. Sans lui,
+toute personne qui connaît l'adresse du backend peut lire **et modifier** ta
+collection. L'app demande le code une fois par appareil.
+
+## Radar
+
 Surveillance des annonces Vinted et eBay (cartes Pokémon FR), comparées à
-des prix de référence (Cardmarket + ZebraDex), avec un score de "bonne
+des prix de référence (Cardmarket, via TCGdex), avec un score de "bonne
 affaire" combinant marge estimée, qualité indicative (photos + texte) et
 fiabilité vendeur. Notifications Telegram/email au-dessus d'un seuil
 configurable, dashboard web trié par score/marge/date.
@@ -30,6 +69,9 @@ l'extraction automatisée de données hors de l'interface prévue par le site
 usage à tes risques, en usage personnel et à faible volume, pas une
 autorisation formelle de leur part. Le risque concret le plus probable est
 un blocage temporaire de ton IP, pas une poursuite — mais sois-en conscient.
+ZebraDex réserve désormais ses prix aux membres connectés (constaté le
+26/12/2026) : l'app ne contourne pas cette restriction et n'en tire donc plus
+de prix. TCGdex a pris le relais pour les prix de référence.
 Cardmarket a rendu son "Price Guide" librement consultable précisément pour
 ce genre d'usage ; ZebraDex n'a pas de politique connue là-dessus.
 
@@ -40,6 +82,10 @@ backend/   FastAPI + SQLAlchemy + APScheduler (Python)
 frontend/  Next.js 14 (App Router) + Tailwind
 ```
 
+- **Catalogue et collection** : `app/collectors/tcgdex.py` (client de
+  l'API), `app/services/catalog.py` (extensions, cartes, prix, recherche),
+  `collection.py`, `binders.py`, `wishlist.py` dans le même dossier, et les
+  routes dans `app/routers/collection.py`.
 - **Collecte** : `app/collectors/` — eBay Browse API (officielle, OAuth2),
   scraper Vinted (respectueux), Cardmarket (page produit ou price guide en
   masse), ZebraDex (pages série).
@@ -58,7 +104,7 @@ frontend/  Next.js 14 (App Router) + Tailwind
   pour déclencher un cycle manuellement (utile en debug, et pour
   l'hébergement 100% gratuit — voir plus bas).
 
-**Tests** : `backend/tests/` — 217 tests. Lancer avec :
+**Tests** : `backend/tests/` — 257 tests. Lancer avec :
 
 ```bash
 cd backend
@@ -74,9 +120,10 @@ Ils couvrent deux niveaux :
 - **l'API elle-même** (`tests/test_api_routes.py`) : le serveur démarre
   pour de vrai, les routes sont montées aux bons chemins, les annonces se
   sérialisent en JSON, et les codes d'erreur sont ceux annoncés (404 sur
-  annonce inconnue, 400 sur action de correction invalide). Ce module a
-  besoin de `httpx` (dans `requirements-dev.txt`) ; sans lui il est sauté
-  proprement et le reste de la suite tourne quand même.
+  annonce inconnue, 400 sur action de correction invalide). La collection
+  (`tests/test_collection.py`) est testée de la même façon, avec un faux
+  TCGdex. Ces modules ont besoin de `httpx` (dans `requirements-dev.txt`) ;
+  sans lui ils sont sautés et le reste de la suite tourne quand même.
 
 **Vérifié à la main le 02/09/2026**, en plus de la suite : le backend
 démarre (`init_db` + rattrapage de colonnes + scheduler), les 18 routes
@@ -146,7 +193,7 @@ git push -u origin main
 ### 3. Backend — Render
 
 1. https://render.com → New → Blueprint → sélectionner ton repo GitHub (le fichier `render.yaml` à la racine est détecté automatiquement).
-2. Renseigner les variables marquées `sync: false` dans le dashboard Render : `DATABASE_URL` (Neon), `EBAY_CLIENT_ID`/`EBAY_CLIENT_SECRET`, et les autres clés optionnelles quand tu les auras.
+2. Renseigner les variables marquées `sync: false` dans le dashboard Render : `DATABASE_URL` (Neon), `EBAY_CLIENT_ID`/`EBAY_CLIENT_SECRET`, `ACCESS_CODE` (un code de ton choix, qui protège ta collection), et les autres clés optionnelles quand tu les auras.
 3. Noter l'URL du service déployé (ex `https://pokemon-deal-hunter-backend.onrender.com`).
 
 **Limite du plan gratuit** : le service s'endort après 15 min sans requête. Deux options :
@@ -206,7 +253,7 @@ loin** — une migration à part entière, pas une mise à jour. Je ne l'ai pas
 faite d'office. Voici de quoi décider, sans enjoliver :
 
 - **La plupart ne s'appliquent pas ici** : ni middleware, ni Server
-  Actions, ni rewrites, ni i18n dans ce projet (vérifié). Restent trois
+  Actions, ni rewrites, ni i18n dans ce projet (vérifié). Restent des
   pages qui lisent une API.
 - **Sauf celles sur l'optimiseur d'images, qui elles s'appliquent** :
   `components/ListingCard.tsx` utilise `next/image`, et `next.config.js`
@@ -218,9 +265,9 @@ faite d'office. Voici de quoi décider, sans enjoliver :
   infrastructure, pas sur un serveur à toi qu'on pourrait saturer. Si un
   jour tu héberges le frontend ailleurs, elles redeviennent à prendre au
   sérieux.
-- Enfin, le dashboard n'a **aucune authentification** et n'affiche aucune
-  donnée personnelle : un contournement d'autorisation n'a rien à
-  contourner.
+- Enfin, le frontend ne protège rien lui-même : l'accès à la collection est
+  vérifié par le backend (`ACCESS_CODE`). Contourner une autorisation côté
+  Next.js ne donnerait donc accès à aucune donnée.
 
 Conclusion : rien d'urgent tant que le frontend est sur Vercel, à
 reconsidérer si tu changes d'hébergeur.
