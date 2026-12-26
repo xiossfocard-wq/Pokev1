@@ -32,18 +32,3 @@ def send_email_notification(
     except (smtplib.SMTPException, OSError) as exc:
         logger.error("Email: envoi échoué (%s)", exc)
         return False
-
-
-def format_deal_alert_html(listing) -> str:
-    margin_txt = f"{listing.margin_net:.2f} €" if listing.margin_net is not None else "N/A"
-    return f"""
-    <h2>🔥 Bonne affaire détectée (score {listing.deal_score:.0f}/100)</h2>
-    <p><strong>{listing.title}</strong></p>
-    <ul>
-      <li>Prix : {listing.price:.2f} € (+{listing.shipping_price:.2f} € port)</li>
-      <li>Référence marché : {listing.reference_price or 'N/A'} €</li>
-      <li>Marge estimée : {margin_txt}</li>
-      <li>Source : {listing.source.value if hasattr(listing.source, 'value') else listing.source}</li>
-    </ul>
-    <p><a href="{listing.url}">Voir l'annonce</a></p>
-    """

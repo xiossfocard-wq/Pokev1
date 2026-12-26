@@ -57,6 +57,14 @@ MANGA = {
 RED_MANGA = {"OP13-118_p3", "OP13-119_p3", "OP13-120_p3"}
 WANTED = {"OP13-118_p4", "OP13-119_p4", "OP13-120_p4"}
 
+# Le meme personnage sous un autre nom : un classeur « Roronoa Zoro » doit
+# aussi accueillir Zorojuro.
+SAME_CHARACTER = {
+    "Luffytaro": "Monkey D. Luffy", "Zorojuro": "Roronoa Zoro", "O-Nami": "Nami",
+    "Sniperking": "Usopp", "Miss Allsunday": "Nico Robin", "Miss Wednesday": "Nefertari Vivi",
+    "Sanji Vinsmoke": "Sanji", "Chopperman": "Tony-Tony Chopper", "Brookichi": "Brook",
+}
+
 # Du plus courant au plus recherche.
 VERSIONS = ("normale", "reedition", "alternative", "speciale", "tresor", "wanted", "manga", "manga_rouge")
 
@@ -199,7 +207,7 @@ def build_catalog(sources: Dict[str, dict]) -> dict:
         french = card["name"] if card["set_id"] and sets[card["set_id"]]["language"] == "fr" \
             else french_names.get(slugify(english), card["name"])
         is_person = card["category"] in ("leader", "personnage")
-        card["character"] = french if is_person else None
+        card["character"] = SAME_CHARACTER.get(french, french) if is_person else None
         card["search"] = f"-{slugify(french)}-{slugify(english)}-{slugify(card['name'])}-"
     counts: Dict[str, int] = {}
     for card in cards:

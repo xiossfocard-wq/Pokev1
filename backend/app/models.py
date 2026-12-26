@@ -288,6 +288,9 @@ class WishlistEntry(Base):
     max_price_eur = Column(Float, nullable=True)            # port compris ; vide = prix du marche
     created_at = Column(DateTime, default=datetime.utcnow)
     last_hunted_at = Column(DateTime, nullable=True, index=True)
+    # Cote lors de la derniere alerte « passee sous ton prix » : on ne previent
+    # a nouveau que si elle baisse encore, ou apres etre remontee.
+    alerted_price_eur = Column(Float, nullable=True)
 
     card = relationship("CatalogCard")
     alerts = relationship("WishlistAlert", cascade="all, delete-orphan")
@@ -302,3 +305,16 @@ class WishlistAlert(Base):
     entry_id = Column(Integer, ForeignKey("op_wishlist_entries.id"), nullable=False, index=True)
     listing_id = Column(Integer, ForeignKey("listings.id"), nullable=False)
     sent_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PushSubscription(Base):
+    """Un appareil qui recoit les alertes, tel que son navigateur le decrit."""
+    __tablename__ = "op_push_subscriptions"
+
+    id = Column(Integer, primary_key=True)
+    endpoint = Column(String(1024), nullable=False, unique=True)   # adresse chez Google, Mozilla...
+    p256dh = Column(String(128), nullable=False)                   # cles de chiffrement de l'appareil
+    auth = Column(String(64), nullable=False)
+    label = Column(String(64), nullable=False, default="Appareil")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_sent_at = Column(DateTime, nullable=True)

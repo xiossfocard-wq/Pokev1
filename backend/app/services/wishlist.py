@@ -5,7 +5,6 @@ Le radar part d'une annonce et devine la carte. Ici c'est l'inverse : la
 carte est connue, on cherche les annonces qui la proposent. On n'accepte donc
 que des preuves solides : le code imprime, et une version compatible.
 """
-import html
 from datetime import datetime
 from typing import List, Optional
 
@@ -16,8 +15,9 @@ from app.matching.onepiece import accepted_versions, find_codes, find_version, l
 from app.models import (
     CatalogCard, Listing, ListingStatus, WishlistAlert, WishlistEntry,
 )
-from app.notifications import notify
-from app.services.catalog import RARE_VERSIONS, VERSION_LABELS, card_to_dict
+from app.notifications import Alert, euros, notify
+from app.services.catalog import RARE_VERSIONS, card_label, card_to_dict
+from app.settings_service import load_app_settings
 
 
 def title_matches(title: str, card: CatalogCard) -> bool:
@@ -136,18 +136,103 @@ def send_alerts(db: Session) -> int:
             if listing.id in already or total_price(listing) > limit:
                 continue
             card = entry.card
-            port = "" if listing.shipping_price else " (hors port)"
-            version = "" if card.version == "normale" else f" {VERSION_LABELS[card.version]}"
-            text = (
-                f"🎯 <b>{html.escape(card.name)} {card.code}{version}</b> trouvée\n"
-                f"{html.escape(card.set.name)}\n\n"
-                f"Prix : {total_price(listing):.2f} €{port}, ton maximum : {limit:.2f} €\n"
-                f"{html.escape(listing.title)}\n\n{html.escape(listing.url)}"
-            )
+            price = total_price(listing)
+            limit_name = "Ton maximum" if entry.max_price_eur is not None else "Prix du marché"
             # Pas d'envoi reussi, pas de trace : l'alerte repartira au
             # prochain cycle au lieu de se perdre.
-            if notify(f"🎯 {card.name} trouvée à {total_price(listing):.2f} €", text):
+            if notify(db, Alert(
+                f"🎯 {card.name} trouvée à {euros(price)}",
+                [
+                    f"{card_label(card)}, {card.set.name}",
+                    f"{limit_name} : {euros(limit)}" + ("" if listing.shipping_price else " (annonce hors port)"),
+                    listing.title,
+                ],
+                listing.url,
+            )):
                 db.add(WishlistAlert(entry_id=entry.id, listing_id=listing.id))
                 db.commit()
                 sent += 1
     return sent
+
+
+# En dessous, une baisse ne vaut pas de deranger.
+MIN_DROP_EUR = 1.0
+MAX_LINES = 8
+
+
+def _is_cheap(entry: WishlistEntry, percent: float) -> bool:
+    """La cote est passee sous ton prix ; sans prix fixe, elle a nettement
+    baisse par rapport a sa moyenne sur 30 jours."""
+    card = entry.card
+    if not card.price_eur:
+        return False
+    if entry.max_price_eur is not None:
+        return card.price_eur <= entry.max_price_eur
+    if not card.avg30_eur:
+        return False
+    return card.avg30_eur - card.price_eur >= max(MIN_DROP_EUR, card.avg30_eur * percent / 100)
+
+
+def send_price_alerts(db: Session) -> int:
+    """
+    Previent quand une carte cherchee devient abordable sur Cardmarket. Ne
+    depend pas de Vinted : c'est l'alerte qui marche meme quand il se tait.
+    Une carte n'est signalee qu'une fois, puis a nouveau si elle perd encore
+    10 % ou si elle etait remontee entre-temps.
+    """
+    percent = load_app_settings(db)["value_alert_percent"]
+    found = []
+    for entry in load_entries(db):
+        if not _is_cheap(entry, percent):
+            entry.alerted_price_eur = None
+        elif entry.alerted_price_eur is None or entry.card.price_eur <= entry.alerted_price_eur * 0.9:
+            found.append(entry)
+    db.commit()
+    if not found:
+        return 0
+
+    def line(entry: WishlistEntry) -> str:
+        reason = f"ton maximum {euros(entry.max_price_eur)}" if entry.max_price_eur is not None \
+            else f"{euros(entry.card.avg30_eur)} en moyenne sur 30 jours"
+        return f"{entry.card.name}, {card_label(entry.card)} : {euros(entry.card.price_eur)} ({reason})"
+
+    lines = [line(entry) for entry in found[:MAX_LINES]]
+    if len(found) > MAX_LINES:
+        lines.append(f"et {len(found) - MAX_LINES} autre(s)")
+    title = f"🎯 {found[0].card.name} est au bon prix" if len(found) == 1 \
+        else f"🎯 {len(found)} cartes cherchées sont au bon prix"
+    if not notify(db, Alert(title, lines, "/recherche")):
+        return 0
+    for entry in found:
+        entry.alerted_price_eur = entry.card.price_eur
+    db.commit()
+    return len(found)
+
+
+def add(db: Session, card: CatalogCard, max_price_eur: Optional[float]) -> WishlistEntry:
+    entry = db.query(WishlistEntry).filter_by(card_id=card.id).first()
+    if entry is None:
+        entry = WishlistEntry(card_id=card.id, card=card)
+        db.add(entry)
+    set_max_price(entry, max_price_eur)
+    db.commit()
+    return entry
+
+
+def set_max_price(entry: WishlistEntry, max_price_eur: Optional[float]) -> None:
+    entry.max_price_eur = max_price_eur
+    # Deja sous le prix choisi : tu viens de le voir a l'ecran, inutile de te
+    # l'annoncer demain comme une nouvelle.
+    price = entry.card.price_eur
+    known = price is not None and max_price_eur is not None and price <= max_price_eur
+    entry.alerted_price_eur = price if known else None
+
+
+def add_many(db: Session, cards: List[CatalogCard]) -> int:
+    """Met plusieurs cartes en recherche au prix du marche, sans toucher a
+    celles qui y sont deja."""
+    known = {row[0] for row in db.query(WishlistEntry.card_id)}
+    new = [card for card in cards if card.id not in known]
+    db.add_all(WishlistEntry(card_id=card.id) for card in new)
+    db.commit()
+    return len(new)

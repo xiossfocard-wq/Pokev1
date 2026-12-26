@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.core.access import require_access
 from app.database import get_db
 from app.models import AppSettings
 from app.scheduler import set_check_interval
@@ -22,7 +23,7 @@ def get_settings(db: Session = Depends(get_db)):
     return _load_all(db)
 
 
-@router.put("", response_model=SettingsOut)
+@router.put("", response_model=SettingsOut, dependencies=[Depends(require_access)])
 def update_settings(update: SettingsUpdate, db: Session = Depends(get_db)):
     updates = update.model_dump(exclude_none=True)
     for key, value in updates.items():

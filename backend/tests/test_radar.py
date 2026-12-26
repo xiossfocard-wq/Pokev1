@@ -2,13 +2,17 @@
 import unittest
 from unittest import mock
 
-from app import database, scheduler
-from app.collectors.vinted_scraper import VintedListing
+import requests
+
+from app import database, notifications, scheduler
+from app.collectors import vinted_scraper
+from app.collectors.vinted_scraper import VintedListing, VintedScraper, VintedUnavailable
 from app.config import settings
 from app.matching.onepiece import find_codes, find_version, is_one_piece, looks_fake
 from app.models import AppSettings, Listing, ListingStatus, WishlistAlert, WishlistEntry
 from app import pipeline
-from app.services import wishlist
+from app.core import robots_compliance
+from app.services import radar_status, search_jobs, wishlist
 from app.services.pricing import find_price
 from tests.base import LUFFY, LUFFY_05, MANGA, NAMI, TEACH, BaseCase
 
@@ -95,7 +99,7 @@ class PipelineTests(BaseCase):
         with mock.patch.object(pipeline, "_vinted_scraper", scraper), \
                 mock.patch.object(settings, "telegram_bot_token", "t"), \
                 mock.patch.object(settings, "telegram_chat_id", "c"), \
-                mock.patch.object(pipeline, "send_telegram_message", return_value=True) as send:
+                mock.patch.object(notifications, "send_telegram_message", return_value=True) as send:
             pipeline.run_vinted_check(self.db)
         rows = {r.external_id: r for r in self.db.query(Listing)}
         return rows, send
@@ -113,6 +117,7 @@ class PipelineTests(BaseCase):
             "1": "notified", "2": "ignored", "3": "ignored", "4": "ignored", "5": "scored", "6": "ignored",
         })
         self.assertEqual(send.call_count, 1)
+        self.assertIn("Monkey D. Luffy à 5,00 €", send.call_args.args[2])
         self.assertEqual(rows["1"].reference_price, 20.0)
 
     def test_dashboard_settings_rule_the_alerts(self):
@@ -161,10 +166,12 @@ class WishlistTests(BaseCase):
 
     def test_alert_is_sent_once_and_retried_when_it_fails(self):
         self.wish(LUFFY, max_price_eur=18)
-        self.listing("Luffy <3 OP09-119", 15)
-        with mock.patch.object(wishlist, "notify", side_effect=[False, True]) as send:
+        self.listing("Luffy OP09-119", 15)
+        with mock.patch.object(wishlist, "notify", side_effect=[[], ["push"]]) as send:
             self.assertEqual([wishlist.send_alerts(self.db) for _ in range(3)], [0, 1, 0])
-        self.assertIn("&lt;3", send.call_args.args[1])
+        alert = send.call_args.args[1]
+        self.assertEqual((alert.title, alert.url), ("🎯 Monkey D. Luffy trouvée à 15,00 €", "https://v.fr/1"))
+        self.assertEqual(alert.lines[1], "Ton maximum : 18,00 € (annonce hors port)")
 
     def test_deleting_a_search_with_alerts(self):
         entry = self.wish(LUFFY)
@@ -214,10 +221,85 @@ class SwitchTests(BaseCase):
         run.assert_not_called()
 
 
-class AccessTests(BaseCase):
-    def test_code_protects_the_collection_but_not_the_radar(self):
-        with mock.patch.object(settings, "access_code", "équipage 25"):
-            self.call("GET", "/collection", 401)
-            self.call("GET", "/collection", 401, headers={"X-Access-Code": "faux"})
-            self.call("GET", "/collection", headers={"X-Access-Code": "%C3%A9quipage%2025"})
-            self.call("GET", "/health")
+class RefusalTests(BaseCase):
+    """Vinted refuse souvent les serveurs : l'app doit le dire, pas afficher
+    « aucune annonce »."""
+
+    PAGE = "https://www.vinted.fr/catalog/4875"
+
+    def setUp(self):
+        super().setUp()
+        self.scraper = VintedScraper(request_delay_seconds=0)
+        self.scraper._wait_for_slot = lambda: None
+        self.robots = mock.patch.object(robots_compliance, "refusal", return_value=None).start()
+        self.addCleanup(mock.patch.stopall)
+        patcher = mock.patch.object(pipeline, "_vinted_scraper", self.scraper)
+        patcher.start()
+
+    def answer(self, status=200, text=""):
+        self.scraper.session.get = mock.Mock(return_value=mock.Mock(status_code=status, text=text))
+
+    def refused(self):
+        with self.assertRaises(VintedUnavailable) as caught:
+            self.scraper.search_listings("luffy")
+        return caught.exception
+
+    def test_each_reason_has_its_own_words(self):
+        self.robots.return_value = "forbidden"
+        self.assertEqual(self.refused().code, "forbidden")
+        self.robots.return_value = "unreadable (HTTP 403)"
+        self.assertIn("(HTTP 403)", str(self.refused()))
+        self.robots.return_value = None
+        self.scraper.session.get = mock.Mock(side_effect=requests.ConnectionError)
+        self.assertEqual(self.refused().code, "network")
+        self.answer(500)
+        self.assertEqual(self.refused().code, "http")
+        self.answer(200, '<a href="/items/12-luffy">nouvelle mise en page</a>')
+        self.assertEqual(self.refused().code, "changed")
+        self.answer(200, "<p>Aucun article</p>")
+        self.assertEqual(self.scraper.search_listings("luffy"), [])
+
+    def test_a_blocked_radar_gives_up_at_once_instead_of_sleeping(self):
+        self.answer(403)
+        for _ in range(vinted_scraper.CONSECUTIVE_BLOCK_THRESHOLD):
+            self.assertEqual(self.refused().code, "refused")
+        calls = self.scraper.session.get.call_count
+        with mock.patch.object(vinted_scraper.time, "sleep") as sleep:
+            waiting = self.refused()
+        sleep.assert_not_called()
+        self.assertEqual((waiting.code, self.scraper.session.get.call_count), ("cooldown", calls))
+        self.assertIn("30 min", str(waiting))
+
+    def test_the_status_survives_and_the_hunt_waits(self):
+        self.call("POST", "/wishlist", 201, json={"card_id": LUFFY})
+        self.answer(403)
+        pipeline.run_full_check(self.db)
+        self.assertEqual(self.scraper.session.get.call_count, 1)
+        status = self.call("GET", "/listings/status")
+        self.assertEqual((status["ok"], status["code"], status["ok_at"]), (False, "refused", None))
+        self.assertIn("HTTP 403", status["message"])
+        wishes = self.call("GET", "/wishlist")
+        self.assertEqual(wishes["radar"]["code"], "refused")
+        self.assertIsNone(wishes["entries"][0]["last_hunted_at"])
+
+    def test_a_good_pass_is_recorded(self):
+        self.assertIsNone(self.call("GET", "/listings/status")["ok"])
+        page = '<a href="/items/9-luffy" data-testid="product-item-id-9--overlay-link" title="Luffy OP09-119, 15.00 €, 16.45 €"></a>'
+        self.answer(200, page)
+        self.assertTrue(pipeline.run_vinted_check(self.db))
+        status = radar_status.read(self.db)
+        self.assertEqual((status["ok"], status["added"]), (True, 1))
+        self.assertEqual(status["ok_at"], status["at"])
+        self.answer(429)
+        self.assertFalse(pipeline.run_vinted_check(self.db))
+        after = radar_status.read(self.db)
+        self.assertEqual((after["ok"], after["ok_at"]), (False, status["at"]))
+
+    def test_a_targeted_search_tells_why_it_failed(self):
+        self.answer(403)
+        store = search_jobs.SearchJobStore()
+        job = search_jobs.SearchJob("1", "luffy")
+        with self.assertLogs(search_jobs.logger, "ERROR"):
+            store._run(job, lambda j: pipeline.run_targeted_search(self.db, j.query))
+        self.assertEqual(job.status, "error")
+        self.assertIn("Vinted refuse les demandes du serveur", job.error)

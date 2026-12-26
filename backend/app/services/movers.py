@@ -1,13 +1,12 @@
 """Cartes possedees dont le prix monte ou chute nettement."""
-import html
 import logging
 from typing import Dict, List
 
 from sqlalchemy.orm import Session
 
 from app.models import CollectionItem
-from app.notifications import notify
-from app.services.catalog import VERSION_LABELS
+from app.notifications import Alert, euros, notify
+from app.services.catalog import card_label
 from app.services.collection import load_items
 from app.settings_service import load_app_settings
 
@@ -61,17 +60,19 @@ def send_value_alerts(db: Session) -> int:
     moved.sort(key=lambda c: abs(c.price_eur - c.alert_price_eur), reverse=True)
     lines = []
     for card in moved[:MAX_LINES]:
-        version = "" if card.version == "normale" else f" {VERSION_LABELS[card.version]}"
         change = 100 * (card.price_eur - card.alert_price_eur) / card.alert_price_eur
         lines.append(
-            f"{'📈' if change > 0 else '📉'} <b>{html.escape(card.name)}</b> {card.code}{version} : "
-            f"{card.alert_price_eur:.2f} € puis {card.price_eur:.2f} € ({change:+.0f} %)"
+            f"{'📈' if change > 0 else '📉'} {card.name}, {card_label(card)} : "
+            f"{euros(card.alert_price_eur)} puis {euros(card.price_eur)} ({change:+.0f} %)"
         )
     if len(moved) > MAX_LINES:
-        lines.append(f"… et {len(moved) - MAX_LINES} autre(s) carte(s).")
+        lines.append(f"et {len(moved) - MAX_LINES} autre(s) carte(s)")
+    first = moved[0]
+    up = first.price_eur > first.alert_price_eur
+    title = f"{'📈' if up else '📉'} {first.name} {'monte' if up else 'baisse'} à {euros(first.price_eur)}" \
+        if len(moved) == 1 else f"📈 {len(moved)} de tes cartes ont bougé"
     # Pas d'envoi reussi, pas de nouveau point de depart : l'alerte repartira.
-    if not notify(f"📈 {len(moved)} carte(s) de ta collection ont bougé",
-                  "🏴‍☠️ <b>Ça bouge dans ta collection</b>\n\n" + "\n".join(lines)):
+    if not notify(db, Alert(title, lines, "/collection")):
         return 0
     for card in moved:
         card.alert_price_eur = card.price_eur

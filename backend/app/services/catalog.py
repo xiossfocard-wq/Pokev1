@@ -52,6 +52,11 @@ def is_rare(card: CatalogCard) -> bool:
     )
 
 
+def card_label(card: CatalogCard) -> str:
+    """« OP09-093 Manga » : ce qui distingue deux cartes du meme nom."""
+    return card.code if card.version == "normale" else f"{card.code} {VERSION_LABELS[card.version]}"
+
+
 # --------------------------------------------------------------------------
 # Synchronisation
 # --------------------------------------------------------------------------
@@ -276,6 +281,14 @@ _ALIASES = (
 )
 
 
+def official_names(text: str) -> str:
+    """Texte simplifie, surnoms remplaces par les noms du catalogue."""
+    text = plain(text)
+    for pattern, name in _ALIASES:
+        text = pattern.sub(name, text)
+    return text
+
+
 def search_cards(db: Session, query: str, limit: int = SEARCH_LIMIT) -> List[CatalogCard]:
     """
     Recherche dans tout le catalogue : « OP05-119 », « luffy manga »,
@@ -291,9 +304,7 @@ def search_cards(db: Session, query: str, limit: int = SEARCH_LIMIT) -> List[Cat
         order.insert(0, case((CatalogCard.version == "normale", 0), else_=1))
         text = ""
     else:
-        text = plain(query)
-        for pattern, name in _ALIASES:
-            text = pattern.sub(name, text)
+        text = official_names(query)
         set_code = find_set_code(query)
         if set_code:
             filters.append(or_(

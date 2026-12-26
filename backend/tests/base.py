@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.config import settings
+from app.core import access
 from app.database import Base, get_db
 from app.models import CatalogCard, Listing, ListingStatus, SourcePlatform
 from app.services import catalog
@@ -46,6 +47,8 @@ class BaseCase(unittest.TestCase):
             patcher = mock.patch.object(settings, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        access.reset()
+        self.addCleanup(access.reset)
         self.api = TestClient(app)
         self.sync()
 

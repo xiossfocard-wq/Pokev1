@@ -110,6 +110,15 @@ def owned_by_card(db: Session) -> Dict[str, int]:
     return {card_id: int(quantity) for card_id, quantity in rows}
 
 
+def with_ownership(db: Session, cards: List[CatalogCard]) -> List[dict]:
+    """Cartes du catalogue, avec ce que tu en possedes et cherches."""
+    owned = owned_by_card(db)
+    wished = {row[0] for row in db.query(WishlistEntry.card_id)}
+    return [
+        {**card_to_dict(c), "owned": owned.get(c.id, 0), "wished": c.id in wished} for c in cards
+    ]
+
+
 def owned_by_set(db: Session) -> Dict[str, int]:
     """Nombre de cartes DIFFERENTES possedees par extension."""
     rows = (

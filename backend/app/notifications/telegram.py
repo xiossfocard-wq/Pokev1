@@ -27,17 +27,3 @@ def send_telegram_message(bot_token: str, chat_id: str, text: str) -> bool:
     except requests.RequestException as exc:
         logger.error("Telegram: envoi échoué (%s)", exc)
         return False
-
-
-def format_deal_alert(listing) -> str:
-    """Construit le texte du message d'alerte à partir d'un objet Listing."""
-    margin_txt = f"{listing.margin_net:.2f} €" if listing.margin_net is not None else "N/A"
-    return (
-        f"🔥 <b>Bonne affaire détectée</b> (score {listing.deal_score:.0f}/100)\n\n"
-        f"<b>{listing.title}</b>\n"
-        f"Prix : {listing.price:.2f} € (+{listing.shipping_price:.2f} € port)\n"
-        f"Référence marché : {listing.reference_price or 'N/A'} €\n"
-        f"Marge estimée : {margin_txt}\n"
-        f"Source : {listing.source.value if hasattr(listing.source, 'value') else listing.source}\n\n"
-        f"{listing.url}"
-    )

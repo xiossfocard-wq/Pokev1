@@ -5,11 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import nullslast
 from sqlalchemy.orm import Session
 
+from app.core.access import require_access
 from app.database import SessionLocal, get_db
 from app.models import Listing, SourcePlatform, ListingStatus
 from app.schemas import ListingCorrection, ListingOut
 from app.pipeline import run_targeted_search, _score_listing
-from app.services import search_jobs
+from app.services import radar_status, search_jobs
 from app.settings_service import load_app_settings
 
 router = APIRouter(prefix="/api/listings", tags=["listings"])
@@ -80,6 +81,12 @@ def list_listings(
     return query.limit(limit).all()
 
 
+@router.get("/status")
+def get_radar_status(db: Session = Depends(get_db)):
+    """Dernier passage du radar, et pourquoi il n'a rien ramene le cas echeant."""
+    return radar_status.read(db)
+
+
 @router.get("/{listing_id}", response_model=ListingOut)
 def get_listing(listing_id: int, db: Session = Depends(get_db)):
     # Un id inexistant renvoyait None, ce que FastAPI transformait en
@@ -93,7 +100,9 @@ def get_listing(listing_id: int, db: Session = Depends(get_db)):
 ACTIONS_CORRECTION = {"wrong_card", "set_price", "hide", "reset"}
 
 
-@router.post("/{listing_id}/correction", response_model=ListingOut)
+@router.post(
+    "/{listing_id}/correction", response_model=ListingOut, dependencies=[Depends(require_access)]
+)
 def correct_listing(
     listing_id: int,
     correction: ListingCorrection,
@@ -160,7 +169,7 @@ def _run_search_job(job: search_jobs.SearchJob):
         db.close()
 
 
-@router.post("/search")
+@router.post("/search", dependencies=[Depends(require_access)])
 def start_search(
     q: str = Query(..., min_length=2, description="ex : Nami, OP09-119"),
 ):

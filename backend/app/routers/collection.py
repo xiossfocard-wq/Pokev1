@@ -5,14 +5,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
-from app.config import settings
-from app.core.access import require_access
+from app.core.access import managed_by, require_access
 from app.database import get_db
 from app.models import (
     Binder, BinderSlot, CatalogCard, CatalogSet, CollectionItem, CollectionSale, WishlistEntry,
 )
 from app.notifications import is_configured
-from app.services import binders, catalog, collection, importer, movers, wishlist
+from app.services import (
+    binders, catalog, checker, collection, explore, importer, movers, radar_status, wishlist,
+)
 from app.settings_service import load_app_settings
 
 router = APIRouter(prefix="/api", tags=["collection"], dependencies=[Depends(require_access)])
@@ -117,20 +118,19 @@ class WishPatch(BaseModel):
     max_price_eur: Money = Field(None, ge=0, le=MAX_PRICE)
 
 
+class WishesIn(BaseModel):
+    card_ids: List[str] = Field(min_length=1, max_length=200)
+
+
+class CheckIn(BaseModel):
+    text: str = Field(min_length=2, max_length=4000)
+
+
 def _get(db: Session, model, key, label: str):
     row = db.get(model, key)
     if row is None:
         raise HTTPException(status_code=404, detail=f"{label} introuvable.")
     return row
-
-
-def _with_ownership(db: Session, cards: list) -> list:
-    owned = collection.owned_by_card(db)
-    wished = {row[0] for row in db.query(WishlistEntry.card_id)}
-    return [
-        {**catalog.card_to_dict(c), "owned": owned.get(c.id, 0), "wished": c.id in wished}
-        for c in cards
-    ]
 
 
 # --------------------------------------------------------------------------
@@ -159,13 +159,44 @@ def get_set(set_id: str, db: Session = Depends(get_db)):
     )
     return {
         **catalog.set_to_dict(card_set),
-        "cards": _with_ownership(db, sorted(cards, key=catalog.in_set_order)),
+        "cards": collection.with_ownership(db, sorted(cards, key=catalog.in_set_order)),
     }
+
+
+@router.get("/catalog/explore")
+def explore_catalog(db: Session = Depends(get_db)):
+    """Personnages et equipages, avec ton avancement dans chacun."""
+    return explore.overview(db)
+
+
+def _group(db: Session, name: str, cards: List[CatalogCard]) -> dict:
+    if not cards:
+        raise HTTPException(status_code=404, detail="Aucune carte trouvée.")
+    cards.sort(key=catalog.set_order)
+    return {"name": name, "cards": collection.with_ownership(db, cards)}
+
+
+# Le nom passe en parametre et non dans le chemin : certains contiennent une
+# barre oblique ou une esperluette.
+@router.get("/catalog/explore/character")
+def explore_character(name: str = Query(min_length=1, max_length=256), db: Session = Depends(get_db)):
+    return _group(db, name, explore.character_cards(db, name))
+
+
+@router.get("/catalog/explore/crew")
+def explore_crew(key: str = Query(min_length=1, max_length=128), db: Session = Depends(get_db)):
+    return _group(db, *explore.crew_cards(db, key))
+
+
+@router.post("/check")
+def check_listing(body: CheckIn, db: Session = Depends(get_db)):
+    """Retrouve la carte d'une annonce d'apres son lien ou son titre."""
+    return checker.check(db, body.text)
 
 
 @router.get("/catalog/search")
 def search(q: str = Query(min_length=1, max_length=100), db: Session = Depends(get_db)):
-    return _with_ownership(db, catalog.search_cards(db, q))
+    return collection.with_ownership(db, catalog.search_cards(db, q))
 
 
 @router.get("/catalog/cards/{card_id}")
@@ -180,7 +211,7 @@ def get_card(card_id: str, db: Session = Depends(get_db)):
         **catalog.card_to_dict(card),
         "items": [collection.item_to_dict(i) for i in items],
         "place": binders.Shelf(db).places().get(card_id) if items else None,
-        "versions": _with_ownership(db, [c for c in versions if c.id != card.id]),
+        "versions": collection.with_ownership(db, [c for c in versions if c.id != card.id]),
         "wish": {"id": entry.id, "max_price_eur": entry.max_price_eur} if entry else None,
         "offers": [wishlist.offer_to_dict(l) for l in wishlist.offers_for(db, card)],
         "search_query": wishlist.hunt_query(card),
@@ -198,7 +229,7 @@ def get_collection(db: Session = Depends(get_db)):
     collection.record_value(db, summary)
     places = shelf.places()
     return {
-        "protected": bool(settings.access_code),
+        "protected": managed_by(db) is not None,
         "summary": summary,
         "history": collection.value_history(db),
         "movers": movers.movers(shelf.items, load_app_settings(db)["value_alert_percent"]),
@@ -417,7 +448,8 @@ def fill_binder(binder_id: int, body: FillIn, db: Session = Depends(get_db)):
 @router.get("/wishlist")
 def list_wishlist(db: Session = Depends(get_db)):
     return {
-        "alerts_enabled": is_configured(),
+        "alerts_enabled": is_configured(db),
+        "radar": radar_status.read(db),
         "entries": [wishlist.entry_to_dict(db, e) for e in wishlist.load_entries(db)],
     }
 
@@ -425,19 +457,21 @@ def list_wishlist(db: Session = Depends(get_db)):
 @router.post("/wishlist", status_code=201)
 def add_wish(body: WishIn, db: Session = Depends(get_db)):
     card = _get(db, CatalogCard, body.card_id, "Carte")
-    entry = db.query(WishlistEntry).filter_by(card_id=card.id).first()
-    if entry is None:
-        entry = WishlistEntry(card_id=card.id)
-        db.add(entry)
-    entry.max_price_eur = body.max_price_eur
-    db.commit()
+    entry = wishlist.add(db, card, body.max_price_eur)
     return {"id": entry.id, "max_price_eur": entry.max_price_eur}
+
+
+@router.post("/wishlist/many")
+def add_wishes(body: WishesIn, db: Session = Depends(get_db)):
+    """Cherche plusieurs cartes d'un coup, au prix du marche."""
+    cards = db.query(CatalogCard).filter(CatalogCard.id.in_(body.card_ids)).all()
+    return {"added": wishlist.add_many(db, cards)}
 
 
 @router.patch("/wishlist/{entry_id}")
 def update_wish(entry_id: int, body: WishPatch, db: Session = Depends(get_db)):
     entry = _get(db, WishlistEntry, entry_id, "Recherche")
-    entry.max_price_eur = body.max_price_eur
+    wishlist.set_max_price(entry, body.max_price_eur)
     db.commit()
     return {"id": entry.id, "max_price_eur": entry.max_price_eur}
 

@@ -174,7 +174,7 @@ class ValueAlertTests(BaseCase):
         self.db.commit()
 
     def alerts(self, sent=True):
-        with mock.patch.object(movers, "notify", return_value=sent) as notify:
+        with mock.patch.object(movers, "notify", return_value=["push"] if sent else []) as notify:
             return movers.send_value_alerts(self.db), notify
 
     def test_strong_moves_are_told_once_and_retried_when_not_sent(self):
@@ -186,7 +186,9 @@ class ValueAlertTests(BaseCase):
         self.assertEqual(self.alerts(sent=False)[0], 0)
         count, notify = self.alerts()
         self.assertEqual(count, 1)
-        self.assertIn("20.00 € puis 30.00 € (+50 %)", notify.call_args.args[1])
+        alert = notify.call_args.args[1]
+        self.assertEqual(alert.title, "📈 Monkey D. Luffy monte à 30,00 €")
+        self.assertIn("20,00 € puis 30,00 € (+50 %)", alert.lines[0])
         self.assertEqual(self.alerts()[0], 0)
         self.reprice(LUFFY, 22.0)
         self.assertEqual(self.alerts()[0], 1)

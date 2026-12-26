@@ -10,6 +10,7 @@ from app.pipeline import run_full_check
 from app.services.catalog import run_catalog_sync
 from app.services.collection import record_value
 from app.services.movers import send_value_alerts
+from app.services.wishlist import send_price_alerts
 from app.settings_service import load_app_settings
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,7 @@ def catalog_job():
         if run_catalog_sync(db)["prices"] is not None:
             record_value(db)
             send_value_alerts(db)
+            send_price_alerts(db)
     finally:
         db.close()
 

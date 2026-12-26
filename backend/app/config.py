@@ -82,6 +82,13 @@ class Settings:
     smtp_password: Optional[str] = field(default_factory=lambda: os.environ.get("SMTP_PASSWORD"))
     notification_email_to: Optional[str] = field(default_factory=lambda: os.environ.get("NOTIFICATION_EMAIL_TO"))
 
+    # Adresse de contact transmise aux services de notification (Google,
+    # Mozilla, Apple), qui l'exigent. Volontairement neutre par defaut : elle
+    # sort de l'application.
+    push_contact: str = field(
+        default_factory=lambda: os.environ.get("PUSH_CONTACT") or "mailto:contact@example.com"
+    )
+
     # --- Seuil de notification par défaut (modifiable ensuite via /settings) ---
     default_deal_score_threshold: float = field(
         default_factory=lambda: _get_float("DEFAULT_DEAL_SCORE_THRESHOLD", 70.0)
@@ -93,10 +100,6 @@ class Settings:
         missing = []
         if not self.anthropic_api_key:
             missing.append("Analyse qualité par vision (ANTHROPIC_API_KEY manquant)")
-        if not self.telegram_bot_token or not self.telegram_chat_id:
-            missing.append("Notifications Telegram (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID manquants)")
-        if not self.smtp_host or not self.notification_email_to:
-            missing.append("Notifications email (SMTP_HOST / NOTIFICATION_EMAIL_TO manquants)")
         return missing
 
 

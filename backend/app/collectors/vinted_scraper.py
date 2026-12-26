@@ -119,8 +119,16 @@ class VintedListing:
         return d
 
 
-class VintedBlockedError(Exception):
-    """Levée quand Vinted bloque de façon répétée — le scheduler doit reculer."""
+class VintedUnavailable(Exception):
+    """Vinted n'a rien donne. Le message est ecrit pour etre affiche tel quel.
+
+    `code` : forbidden (robots.txt), unreadable, network, refused, cooldown,
+    http ou changed (la page n'a plus la forme attendue).
+    """
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
 
 
 class VintedScraper:
@@ -139,39 +147,43 @@ class VintedScraper:
         self._consecutive_blocks = 0
         self._cooldown_until = 0.0
 
-    def _wait_for_slot(self):
-        now = time.time()
-        if now < self._cooldown_until:
-            wait = self._cooldown_until - now
-            logger.info("Vinted: en cooldown, attente %.0fs supplémentaires", wait)
-            time.sleep(wait)
+    def _check_access(self, url: str) -> None:
+        """Leve VintedUnavailable si l'on ne doit pas demander cette page."""
+        # Vinted vient de refuser plusieurs fois : on renonce tout de suite.
+        # Attendre la fin de la pause ici bloquerait la recherche en cours, et
+        # tout le cycle avec elle, pendant une demi-heure.
+        left = self._cooldown_until - time.time()
+        if left > 0:
+            raise VintedUnavailable(
+                "cooldown",
+                "Vinted a refusé plusieurs demandes de suite. "
+                f"Le radar attend encore {int(left // 60) + 1} min avant de réessayer.",
+            )
+        refusal = robots_compliance.refusal(url, session=self.session)
+        if refusal == "forbidden":
+            # Pas contournable depuis la config de ce scraper, par choix.
+            raise VintedUnavailable("forbidden", "Vinted interdit cette page aux robots : le radar ne la lit pas.")
+        if refusal:
+            raise VintedUnavailable("unreadable", f"Vinted ne répond pas au serveur ({refusal[12:-1]}).")
 
+    def _wait_for_slot(self):
         elapsed = time.time() - self._last_request_ts
         min_wait = self.request_delay_seconds + random.uniform(0, self.jitter_seconds)
         if elapsed < min_wait:
             time.sleep(min_wait - elapsed)
 
-    def _get(self, path: str) -> Optional[requests.Response]:
+    def _get(self, path: str) -> requests.Response:
         url = path if path.startswith("http") else f"{self.base_url}{path}"
-
-        if not robots_compliance.is_allowed(url, session=self.session):
-            logger.error(
-                "Vinted: robots.txt interdit %s — requête annulée (voir "
-                "app/core/robots_compliance.py). Ce n'est pas contournable "
-                "depuis la config de ce scraper, par choix.", url,
-            )
-            return None
-
+        self._check_access(url)
         self._wait_for_slot()
 
         try:
             resp = self.session.get(url, timeout=20)
         except requests.RequestException as exc:
             logger.warning("Vinted: erreur réseau sur %s (%s)", url, exc)
+            raise VintedUnavailable("network", "Vinted ne répond pas au serveur.") from exc
+        finally:
             self._last_request_ts = time.time()
-            return None
-
-        self._last_request_ts = time.time()
 
         if resp.status_code in (403, 429):
             self._consecutive_blocks += 1
@@ -179,21 +191,19 @@ class VintedScraper:
                 "Vinted: statut %s sur %s (blocages consécutifs: %d)",
                 resp.status_code, url, self._consecutive_blocks,
             )
+            # On ne tente PAS de contourner ce refus : ni proxy, ni
+            # deguisement. Au bout de quelques-uns, on se tait un moment.
             if self._consecutive_blocks >= CONSECUTIVE_BLOCK_THRESHOLD:
                 self._cooldown_until = time.time() + COOLDOWN_SECONDS_AFTER_BLOCK
-                raise VintedBlockedError(
-                    f"Bloqué {self._consecutive_blocks} fois de suite par Vinted "
-                    f"(HTTP {resp.status_code}). Pause de "
-                    f"{COOLDOWN_SECONDS_AFTER_BLOCK // 60} min. On ne tente PAS de "
-                    f"contourner ce blocage (pas de proxy, pas de spoofing)."
-                )
-            return None
+            raise VintedUnavailable(
+                "refused", f"Vinted refuse les demandes du serveur (HTTP {resp.status_code})."
+            )
 
         self._consecutive_blocks = 0
 
         if resp.status_code != 200:
             logger.warning("Vinted: statut inattendu %s sur %s", resp.status_code, url)
-            return None
+            raise VintedUnavailable("http", f"Vinted a répondu une erreur (HTTP {resp.status_code}).")
 
         return resp
 
@@ -245,12 +255,11 @@ class VintedScraper:
         d'annonces (/items/...) plutôt qu'un blob JSON hydraté.
         """
         path = self._search_path(search_text)
-        resp = self._get(path)
-        if resp is None:
+        try:
+            resp = self._get(path)
+        except VintedUnavailable as exc:
             return {
-                "ok": False,
-                "reason": "Requête bloquée ou échouée avant même de recevoir une "
-                          "réponse — voir les logs Render pour le détail (403/429/timeout).",
+                "ok": False, "code": exc.code, "reason": str(exc),
                 "url_tentee": f"{self.base_url}{path}",
             }
 
@@ -376,8 +385,9 @@ class VintedScraper:
         """
         Récupère les annonces du catalogue de recherche Vinted pour les
         cartes One Piece, via parsing HTML direct (_parse_catalog_html).
-        Retourne une liste vide (avec log d'avertissement) si rien n'est
-        extrait plutôt que de faire planter le pipeline.
+        Liste vide : Vinted a bien répondu, mais n'a rien pour cette
+        recherche. S'il n'a pas répondu, lève VintedUnavailable : confondre
+        les deux ferait croire qu'aucune carte n'est en vente.
 
         `sort_order` : "newest_first" (défaut) ne remonte que les annonces
         les plus récentes — utile pour la fraîcheur, mais rate les bonnes
@@ -386,17 +396,10 @@ class VintedScraper:
         pour élargir la couverture, suite à un retour utilisateur.
         """
         resp = self._get(self._search_path(search_text, sort_order))
-        if resp is None:
-            return []
-
         listings = self._parse_catalog_html(resp.text)[:per_page]
-        if not listings:
-            logger.warning(
-                "Vinted: 0 annonce extraite de la page catalogue — soit "
-                "aucun résultat réel pour cette recherche, soit la "
-                "structure a de nouveau changé. Vérifier avec "
-                "/api/admin/debug-vinted."
-            )
+        if not listings and '"/items/' in resp.text:
+            logger.warning("Vinted: annonces présentes mais illisibles. Voir /api/admin/debug-vinted.")
+            raise VintedUnavailable("changed", "La page de Vinted a changé : le radar ne sait plus lire ses annonces.")
         return listings
 
     @staticmethod
@@ -433,8 +436,10 @@ class VintedScraper:
         Passe par les memes garde-fous que le reste du scraper : robots.txt
         verifie, delai entre requetes respecte.
         """
-        if not robots_compliance.is_allowed(item_url, session=self.session):
-            logger.warning("Vinted: robots.txt interdit la verification de %s", item_url)
+        try:
+            self._check_access(item_url)
+        except VintedUnavailable as exc:
+            logger.info("Vinted: verification impossible pour %s (%s)", item_url, exc)
             return None
 
         self._wait_for_slot()
@@ -461,8 +466,6 @@ class VintedScraper:
         requêtes.
         """
         resp = self._get(item_url)
-        if resp is None:
-            return None
         blob = self._extract_json_blob(resp.text)
         if blob is None:
             logger.warning("Vinted: état JSON introuvable sur la fiche %s", item_url)

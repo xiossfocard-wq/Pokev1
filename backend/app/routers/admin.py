@@ -2,6 +2,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.core.access import require_access
 from app.database import SessionLocal, get_db
 from app.pipeline import check_vinted_availability, refilter_listings, rescore_unpriced_listings
 from app.core.language_filter import detect_language
@@ -12,15 +13,21 @@ from app.services.pricing import find_price
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
+# Outils de diagnostic et d'entretien : ils font travailler le serveur ou
+# interrogent Vinted, donc reserves a qui a le code d'acces.
+private = [Depends(require_access)]
+
 
 @router.post("/run-check-now")
 def run_check_now(background_tasks: BackgroundTasks):
-    """Declenche un cycle de collecte immediatement, en tache de fond."""
+    """Declenche un cycle de collecte immediatement, en tache de fond.
+    Sans code d'acces : c'est l'appel de l'automate GitHub qui reveille le
+    serveur. Deux appels rapproches ne font qu'un seul cycle."""
     background_tasks.add_task(run_check)
     return {"status": "cycle de verification lance en arriere-plan"}
 
 
-@router.post("/rescore-unpriced")
+@router.post("/rescore-unpriced", dependencies=private)
 def rescore_unpriced(
     limit: int = Query(120, ge=1, le=2000),
     include_uncertain: bool = Query(True, description="Inclure aussi les prix en confiance faible"),
@@ -36,7 +43,7 @@ def rescore_unpriced(
     )}
 
 
-@router.post("/refilter")
+@router.post("/refilter", dependencies=private)
 def refilter_now(limit: int = Query(2000, ge=1, le=10000), db: Session = Depends(get_db)):
     """
     Repasse les filtres (jeu, contrefacon, langue) sur les annonces deja en
@@ -54,7 +61,7 @@ def _check_availability_with_own_session(limit: int):
         db.close()
 
 
-@router.post("/check-availability")
+@router.post("/check-availability", dependencies=private)
 def check_availability_now(background_tasks: BackgroundTasks, limit: int = Query(10, ge=1, le=200)):
     """
     Verifie que les meilleures annonces Vinted sont toujours en ligne et
@@ -69,7 +76,7 @@ def check_availability_now(background_tasks: BackgroundTasks, limit: int = Query
     return {"status": f"verification de {limit} annonce(s) lancee en arriere-plan"}
 
 
-@router.post("/sync-catalog")
+@router.post("/sync-catalog", dependencies=private)
 def sync_catalog(background_tasks: BackgroundTasks):
     """Relit la liste des cartes et les prix Cardmarket s'ils ont vieilli."""
     background_tasks.add_task(catalog_job)
@@ -81,7 +88,7 @@ def get_catalog_status(db: Session = Depends(get_db)):
     return catalog_status(db)
 
 
-@router.get("/test-price-match")
+@router.get("/test-price-match", dependencies=private)
 def test_price_match(
     title: str = Query(..., description="Titre d'annonce a tester"), db: Session = Depends(get_db),
 ):
@@ -95,7 +102,7 @@ def test_price_match(
     return {"matched": True, "title": title, **detail}
 
 
-@router.get("/test-language")
+@router.get("/test-language", dependencies=private)
 def test_language(title: str = Query(..., description="Titre d'annonce a tester")):
     """
     Explique pourquoi une annonce est jugee francaise ou non. Sans ca, une
@@ -105,7 +112,7 @@ def test_language(title: str = Query(..., description="Titre d'annonce a tester"
     return {"title": title, **verdict.to_dict()}
 
 
-@router.get("/debug-vinted")
+@router.get("/debug-vinted", dependencies=private)
 def debug_vinted(search_text: str = "carte one piece"):
     """Diagnostic lecture seule du scraper Vinted."""
     scraper = VintedScraper(request_delay_seconds=settings.vinted_request_delay_seconds)

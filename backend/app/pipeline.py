@@ -14,22 +14,21 @@ from sqlalchemy import nullslast, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.collectors.vinted_scraper import VintedScraper, VintedBlockedError
+from app.collectors.vinted_scraper import VintedScraper, VintedUnavailable
 from app.core.language_filter import detect_language
 from app.matching.onepiece import find_codes, is_one_piece, looks_fake
 from app.models import Listing, SourcePlatform, ListingStatus, NotificationSent
 from app.scoring.margin import calculate_margin, normalize_margin_ratio
 from app.scoring.quality_text import analyze_text_quality
 from app.scoring.card_appeal import detect_card_appeal
-from app.services import wishlist
+from app.services import radar_status, wishlist
 from app.services.catalog import versions_of
 from app.services.pricing import find_price
 from app.settings_service import load_app_settings
 from app.scoring.deal_score import DealScoreWeights, QualityBlend, calculate_deal_score
 from app.scoring.seller_reliability import score_vinted_seller
 from app.vision.quality_vision import analyze_card_photos
-from app.notifications.telegram import send_telegram_message, format_deal_alert
-from app.notifications.email_notif import send_email_notification, format_deal_alert_html
+from app.notifications import Alert, euros, notify
 
 logger = logging.getLogger(__name__)
 
@@ -283,36 +282,26 @@ def _maybe_notify(db: Session, listing: Listing):
     if listing.status == ListingStatus.NOTIFIED:
         return
 
-    sent_any = False
-
-    if settings.telegram_bot_token and settings.telegram_chat_id:
-        text = format_deal_alert(listing)
-        ok = send_telegram_message(settings.telegram_bot_token, settings.telegram_chat_id, text)
-        db.add(NotificationSent(listing_id=listing.id, channel="telegram", success=ok))
-        sent_any = sent_any or ok
-
-    if settings.smtp_host and settings.notification_email_to:
-        ok = send_email_notification(
-            smtp_host=settings.smtp_host,
-            smtp_port=settings.smtp_port,
-            smtp_user=settings.smtp_user,
-            smtp_password=settings.smtp_password,
-            to_address=settings.notification_email_to,
-            subject=f"🔥 Bonne affaire One Piece (score {listing.deal_score:.0f})",
-            body=format_deal_alert_html(listing),
-        )
-        db.add(NotificationSent(listing_id=listing.id, channel="email", success=ok))
-        sent_any = sent_any or ok
-
-    if sent_any:
+    card = (listing.price_detail or {}).get("matched_card") or listing.title
+    lines = [listing.title]
+    if listing.reference_price is not None:
+        lines.append(f"Cote Cardmarket : {euros(listing.reference_price)}")
+    if listing.margin_net is not None:
+        lines.append(f"Marge à la revente : {euros(listing.margin_net)}")
+    lines.append(f"Score {listing.deal_score:.0f} sur 100")
+    channels = notify(db, Alert(f"🔥 {card} à {euros(listing.price)}", lines, listing.url))
+    for channel in channels:
+        db.add(NotificationSent(listing_id=listing.id, channel=channel, success=True))
+    if channels:
         listing.status = ListingStatus.NOTIFIED
     db.commit()
 
 
-def run_vinted_check(db: Session):
+def run_vinted_check(db: Session) -> bool:
+    """Un passage du radar. Rend False si Vinted n'a rien voulu donner."""
     if not settings.vinted_enabled:
         logger.info("Vinted: désactivé par config")
-        return
+        return False
 
     # Deux passes avec des tris différents plutôt qu'une seule : "newest_first"
     # seul ratait les bonnes affaires plus anciennes toujours en vente (retour
@@ -320,20 +309,21 @@ def run_vinted_check(db: Session):
     # en conditions réelles (paramètre standard chez Vinted mais pas testé
     # spécifiquement sur ce catalogue) — si cette 2e passe ne remonte rien de
     # nouveau, vérifier avec /api/admin/debug-vinted en changeant le tri.
-    results = []
-    try:
-        results += _vinted_scraper.search_listings(
-            search_text=settings.vinted_search_text, sort_order="newest_first"
-        )
-        results += _vinted_scraper.search_listings(
-            search_text=settings.vinted_search_text, sort_order="price_low_to_high"
-        )
-    except VintedBlockedError as exc:
-        logger.warning("Vinted: %s", exc)
-        return
-    except Exception as exc:
-        logger.error("Vinted: cycle de collecte échoué (%s)", exc)
-        return
+    results, trouble = [], None
+    for sort_order in ("newest_first", "price_low_to_high"):
+        try:
+            results += _vinted_scraper.search_listings(
+                search_text=settings.vinted_search_text, sort_order=sort_order
+            )
+        except VintedUnavailable as exc:
+            logger.warning("Vinted: %s", exc)
+            trouble = exc
+            break
+        except Exception as exc:
+            logger.exception("Vinted: cycle de collecte échoué")
+            trouble = VintedUnavailable("error", f"Le radar a échoué ({type(exc).__name__}).")
+            break
+    before = db.query(Listing).count()
 
     for item in results:
         existing = db.query(Listing).filter_by(
@@ -367,6 +357,9 @@ def run_vinted_check(db: Session):
         db.commit()
         _score_listing(db, listing)
         _maybe_notify(db, listing)
+
+    radar_status.record(db, seen=len(results), added=db.query(Listing).count() - before, trouble=trouble)
+    return trouble is None
 
 
 def _existing_by_external_id(db: Session, source, external_ids: list) -> dict:
@@ -411,17 +404,11 @@ def run_targeted_search(
 
     if settings.vinted_enabled:
         progress("Recherche sur Vinted…")
-        try:
-            vinted_results = _vinted_scraper.search_listings(
-                search_text=vinted_query, sort_order="newest_first"
-            )
-        except VintedBlockedError as exc:
-            logger.warning("Recherche ciblee Vinted: %s", exc)
-            vinted_results = []
-        except Exception as exc:
-            logger.error("Recherche ciblee Vinted echouee (%s)", exc)
-            vinted_results = []
-
+        # Un refus de Vinted remonte jusqu'a l'ecran : « aucune annonce »
+        # serait un mensonge.
+        vinted_results = _vinted_scraper.search_listings(
+            search_text=vinted_query, sort_order="newest_first"
+        )
         known = _existing_by_external_id(
             db, SourcePlatform.VINTED, [item.item_id for item in vinted_results]
         )
@@ -645,7 +632,7 @@ def check_vinted_availability(db: Session, limit: int = 10, pool: int = 200) -> 
 
 def run_full_check(db: Session):
     logger.info("=== Debut du cycle de verification ===")
-    run_vinted_check(db)
+    answered = run_vinted_check(db)
 
     # Les prix changent chaque jour et le catalogue s'enrichit : on retente
     # les annonces restees sans prix ou au prix douteux.
@@ -663,21 +650,27 @@ def run_full_check(db: Session):
 
     # Une carte recherchee par cycle, puis les alertes. Analyse photo sautee :
     # elle est payante, et la carte est deja identifiee par son numero.
+    # Si Vinted vient de refuser, on n'insiste pas.
+    if answered:
+        try:
+            hunted = wishlist.hunt_next(
+                db, lambda session, query: run_targeted_search(session, query, skip_vision=True)
+            )
+            if hunted:
+                logger.info("Recherches : passage sur « %s »", hunted)
+        except Exception as exc:
+            db.rollback()
+            logger.error("Recherches : passage echoue (%s)", exc)
     try:
-        hunted = wishlist.hunt_next(
-            db, lambda session, query: run_targeted_search(session, query, skip_vision=True)
-        )
-        if hunted:
-            logger.info("Recherches : passage sur « %s »", hunted)
         wishlist.send_alerts(db)
     except Exception as exc:
         db.rollback()
-        logger.error("Recherches : passage echoue (%s)", exc)
+        logger.error("Recherches : alertes non envoyees (%s)", exc)
 
     # Les annonces les mieux classees sont celles qu'on clique : on verifie
     # qu'elles sont toujours en ligne, pour ne pas envoyer l'utilisateur sur
     # une page d'erreur Vinted.
-    if settings.vinted_enabled:
+    if answered:
         try:
             check_vinted_availability(db)
         except Exception as exc:
