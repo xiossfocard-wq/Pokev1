@@ -3,6 +3,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     Boolean, Column, DateTime, Enum, Float, ForeignKey, Integer, String, Text, JSON,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 
@@ -189,3 +190,163 @@ class MarketCardPrice(Base):
 
     source = Column(String(32), default="zebradex")
     updated_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+# --------------------------------------------------------------------------
+# Catalogue des cartes (source : TCGdex) et collection personnelle
+# --------------------------------------------------------------------------
+
+class CatalogSet(Base):
+    """Une extension Pokemon, avec son logo et sa date de sortie."""
+    __tablename__ = "catalog_sets"
+
+    id = Column(String(32), primary_key=True)               # identifiant TCGdex, ex "sv04.5"
+    name = Column(String(256), nullable=False)              # "Destinées de Paldea"
+    code = Column(String(16), nullable=True, index=True)    # code officiel, ex "PAF"
+    code_fr = Column(String(16), nullable=True)             # code localise, ex "DDP"
+    series_id = Column(String(32), nullable=True, index=True)
+    series_name = Column(String(128), nullable=True)
+    logo_url = Column(String(512), nullable=True)
+    symbol_url = Column(String(512), nullable=True)
+    release_date = Column(String(10), nullable=True, index=True)   # "2024-01-26"
+    count_official = Column(Integer, default=0)             # le "/091" imprime sur la carte
+    count_total = Column(Integer, default=0)                # secretes comprises
+    cards_synced_at = Column(DateTime, nullable=True, index=True)
+
+    cards = relationship("CatalogCard", back_populates="set")
+
+
+class CatalogCard(Base):
+    """
+    Une carte du catalogue. Les prix viennent de Cardmarket via TCGdex :
+    tendance TOUTES LANGUES confondues, a presenter comme telle dans l'UI.
+    """
+    __tablename__ = "catalog_cards"
+
+    id = Column(String(48), primary_key=True)               # "sv04.5-232"
+    set_id = Column(String(32), ForeignKey("catalog_sets.id"), nullable=False, index=True)
+    local_id = Column(String(16), nullable=False)           # "232", "TG12", "SV001"
+    number = Column(Integer, nullable=True, index=True)     # partie numerique, pour trier
+    name = Column(String(256), nullable=False)
+    name_slug = Column(String(256), nullable=False, index=True)
+    image_base = Column(String(512), nullable=True)         # sans qualite ni extension
+    rarity = Column(String(64), nullable=True)
+    variants = Column(JSON, nullable=True)                  # ex ["normal", "reverse"]
+
+    price_eur = Column(Float, nullable=True)
+    price_reverse_eur = Column(Float, nullable=True)
+    price_low_eur = Column(Float, nullable=True)
+    avg7_eur = Column(Float, nullable=True)
+    avg30_eur = Column(Float, nullable=True)
+    # Date du dernier ESSAI, y compris quand la carte n'a pas de prix : sans
+    # elle, une carte sans prix serait redemandee a chaque passage.
+    price_checked_at = Column(DateTime, nullable=True, index=True)
+
+    set = relationship("CatalogSet", back_populates="cards")
+
+
+class CollectionItem(Base):
+    """
+    Un lot d'exemplaires identiques en ta possession : meme carte, meme
+    version, meme etat, meme langue, meme prix d'achat.
+    """
+    __tablename__ = "collection_items"
+
+    id = Column(Integer, primary_key=True)
+    card_id = Column(String(48), ForeignKey("catalog_cards.id"), nullable=False, index=True)
+    variant = Column(String(16), nullable=False, default="normal")
+    condition = Column(String(4), nullable=False, default="NM")
+    language = Column(String(4), nullable=False, default="fr")
+    quantity = Column(Integer, nullable=False, default=1)
+    purchase_price_eur = Column(Float, nullable=True)       # par exemplaire
+    # Valeur imposee a la main (carte gradee, 1re edition...) : prime sur le
+    # prix de marche, comme `manual_reference_price` pour les annonces.
+    manual_value_eur = Column(Float, nullable=True)
+    notes = Column(Text, nullable=True)
+    for_sale = Column(Boolean, nullable=False, default=False)
+    asking_price_eur = Column(Float, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    card = relationship("CatalogCard")
+
+
+class CollectionSale(Base):
+    """Une vente conclue. Garde sa propre copie du prix d'achat : la ligne
+    de collection d'origine disparait quand tout est vendu."""
+    __tablename__ = "collection_sales"
+
+    id = Column(Integer, primary_key=True)
+    card_id = Column(String(48), ForeignKey("catalog_cards.id"), nullable=False, index=True)
+    variant = Column(String(16), nullable=False, default="normal")
+    condition = Column(String(4), nullable=False, default="NM")
+    language = Column(String(4), nullable=False, default="fr")
+    quantity = Column(Integer, nullable=False, default=1)
+    unit_price_eur = Column(Float, nullable=False)
+    fees_eur = Column(Float, nullable=False, default=0.0)   # frais + port a ta charge, au total
+    purchase_price_eur = Column(Float, nullable=True)       # par exemplaire
+    platform = Column(String(32), nullable=True)
+    sold_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    card = relationship("CatalogCard")
+
+
+class Binder(Base):
+    """
+    Un classeur a pochettes.
+
+    - "free" : tu ranges tes cartes ou tu veux (table `binder_slots`).
+    - "set"  : une extension complete dans l'ordre des numeros ; les cartes
+      manquantes apparaissent en fantome. Rien n'est stocke par pochette :
+      le contenu se deduit de la collection, il est donc toujours juste.
+    """
+    __tablename__ = "binders"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(128), nullable=False)
+    color = Column(String(16), nullable=False, default="ember")
+    kind = Column(String(8), nullable=False, default="free")
+    set_id = Column(String(32), ForeignKey("catalog_sets.id"), nullable=True)
+    include_secret = Column(Boolean, nullable=False, default=True)
+    pockets = Column(Integer, nullable=False, default=9)    # pochettes par page : 4, 9 ou 12
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    slots = relationship("BinderSlot", back_populates="binder", cascade="all, delete-orphan")
+
+
+class BinderSlot(Base):
+    __tablename__ = "binder_slots"
+    __table_args__ = (UniqueConstraint("binder_id", "position", name="uq_binder_position"),)
+
+    id = Column(Integer, primary_key=True)
+    binder_id = Column(Integer, ForeignKey("binders.id"), nullable=False, index=True)
+    position = Column(Integer, nullable=False)              # 0 = premiere pochette, page 1
+    card_id = Column(String(48), ForeignKey("catalog_cards.id"), nullable=False, index=True)
+    variant = Column(String(16), nullable=False, default="normal")
+
+    binder = relationship("Binder", back_populates="slots")
+    card = relationship("CatalogCard")
+
+
+class WishlistEntry(Base):
+    """Une carte que tu cherches, avec le prix maximum que tu acceptes."""
+    __tablename__ = "wishlist_entries"
+
+    id = Column(Integer, primary_key=True)
+    card_id = Column(String(48), ForeignKey("catalog_cards.id"), nullable=False, unique=True)
+    max_price_eur = Column(Float, nullable=True)            # port compris ; vide = prix du marche
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_hunted_at = Column(DateTime, nullable=True, index=True)
+
+    card = relationship("CatalogCard")
+    alerts = relationship("WishlistAlert", cascade="all, delete-orphan")
+
+
+class WishlistAlert(Base):
+    """Alerte deja envoyee, pour ne jamais prevenir deux fois de la meme annonce."""
+    __tablename__ = "wishlist_alerts"
+    __table_args__ = (UniqueConstraint("entry_id", "listing_id", name="uq_alert_entry_listing"),)
+
+    id = Column(Integer, primary_key=True)
+    entry_id = Column(Integer, ForeignKey("wishlist_entries.id"), nullable=False, index=True)
+    listing_id = Column(Integer, ForeignKey("listings.id"), nullable=False)
+    sent_at = Column(DateTime, default=datetime.utcnow)

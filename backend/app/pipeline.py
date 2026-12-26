@@ -22,6 +22,7 @@ from app.models import Listing, SourcePlatform, ListingStatus, PriceReference, N
 from app.scoring.margin import calculate_margin, normalize_margin_ratio
 from app.scoring.quality_text import analyze_text_quality
 from app.scoring.card_appeal import detect_card_appeal
+from app.services import wishlist
 from app.services.price_index import find_price_for_listing, sync_series_batch
 from app.scoring.deal_score import calculate_deal_score, QualityBlend
 from app.scoring.seller_reliability import score_ebay_seller, score_vinted_seller
@@ -127,7 +128,7 @@ def _get_or_fetch_reference_price(db: Session, title: str, description: str = ""
     if match is None:
         return None, None, None
     detail = match.to_dict()
-    label = f"zebradex ({detail['confidence']})"
+    label = f"{match.row.source} ({detail['confidence']})"
     return match.row.price_eur, label, detail
 
 
@@ -497,7 +498,9 @@ def _existing_by_external_id(db: Session, source, external_ids: list) -> dict:
     return {row.external_id: row for row in rows}
 
 
-def run_targeted_search(db: Session, query: str, limit: int = 60, on_progress=None) -> list:
+def run_targeted_search(
+    db: Session, query: str, limit: int = 60, on_progress=None, skip_vision: bool = False,
+) -> list:
     """
     Recherche A LA DEMANDE sur un terme precis (ex: "Pikachu", "Dracaufeu
     ex", un code de set...), contrairement a run_ebay_check/run_vinted_check
@@ -567,7 +570,7 @@ def run_targeted_search(db: Session, query: str, limit: int = 60, on_progress=No
             )
             db.add(listing)
             db.commit()
-            _score_listing(db, listing)
+            _score_listing(db, listing, skip_vision=skip_vision)
             _maybe_notify(db, listing, threshold=settings.default_deal_score_threshold)
 
     if settings.ebay_client_id and settings.ebay_client_secret:
@@ -620,7 +623,7 @@ def run_targeted_search(db: Session, query: str, limit: int = 60, on_progress=No
             )
             db.add(listing)
             db.commit()
-            _score_listing(db, listing)
+            _score_listing(db, listing, skip_vision=skip_vision)
             _maybe_notify(db, listing, threshold=settings.default_deal_score_threshold)
 
     if not matched_keys:
@@ -865,6 +868,19 @@ def run_full_check(db: Session):
         except Exception as exc:
             db.rollback()
             logger.error("Repassage du filtre de langue echoue (%s)", exc)
+
+    # Une carte recherchee par cycle, puis les alertes. Analyse photo sautee :
+    # elle est payante, et la carte est deja identifiee par son numero.
+    try:
+        hunted = wishlist.hunt_next(
+            db, lambda session, query: run_targeted_search(session, query, skip_vision=True)
+        )
+        if hunted:
+            logger.info("Recherches : passage sur « %s »", hunted)
+        wishlist.send_alerts(db)
+    except Exception as exc:
+        db.rollback()
+        logger.error("Recherches : passage echoue (%s)", exc)
 
     # Les annonces les mieux classees sont celles qu'on clique : on verifie
     # qu'elles sont toujours en ligne, pour ne pas envoyer l'utilisateur sur

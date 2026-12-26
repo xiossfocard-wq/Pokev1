@@ -70,6 +70,11 @@ DEFAULT_HEADERS = {
 
 MIN_DELAY_SECONDS = 6.0  # respectueux : 1 requete / 6s max
 
+# Bloc affiche a la place des prix quand ZebraDex les reserve aux membres
+# connectes (constate le 26/12/2026 sur toutes les cartes de deux series).
+# On ne contourne pas : le projet ne se connecte a aucun compte.
+_LOCKED_MARKER = "zbd-series-finance-locked"
+
 _SERIES_LINK_PATTERN = re.compile(
     r"""href=['"](?:https://zebradex\.fr)?(/fr/tcg/pokemon/([a-z0-9-]+)/([a-z0-9.-]+)/([a-z0-9-]+)/(\d+))['"]""",
     re.IGNORECASE,
@@ -155,6 +160,7 @@ class ZebraDexClient:
         self._last_request_ts = 0.0
         self._last_status_code = None
         self._last_final_url = None
+        self.prices_locked = False  # etat de la derniere serie lue
 
     def _throttle(self):
         elapsed = time.time() - self._last_request_ts
@@ -220,7 +226,10 @@ class ZebraDexClient:
         if html is None:
             return []
         cards = self.parse_series_page(html, series_name=series_name)
-        if not cards:
+        self.prices_locked = not cards and _LOCKED_MARKER in html
+        if self.prices_locked:
+            logger.warning("ZebraDex: prix reserves aux membres connectes sur %s", series_url)
+        elif not cards:
             logger.warning(
                 "ZebraDex: 0 carte extraite de %s - structure changee ? "
                 "Verifier via /api/admin/debug-zebradex.", series_url

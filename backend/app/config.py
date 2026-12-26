@@ -91,6 +91,18 @@ class Settings:
         ]
     )
 
+    # --- Catalogue TCGdex (cartes, images et prix de la collection) ---
+    # API ouverte, sans clé. Le catalogue se construit tout seul en tâche de
+    # fond ; `catalog_price_batch` = nombre de prix rafraîchis par passage.
+    catalog_sync_enabled: bool = field(
+        default_factory=lambda: _get_bool("CATALOG_SYNC_ENABLED", True)
+    )
+    catalog_price_batch: int = field(default_factory=lambda: _get_int("CATALOG_PRICE_BATCH", 300))
+
+    # --- Accès à la collection ---
+    # Vide -> collection ouverte à quiconque connaît l'URL du backend.
+    access_code: Optional[str] = field(default_factory=lambda: os.environ.get("ACCESS_CODE") or None)
+
     # --- Anthropic (scoring qualité par vision) ---
     anthropic_api_key: Optional[str] = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY"))
     vision_model: str = field(default_factory=lambda: os.environ.get("VISION_MODEL", "claude-sonnet-4-6"))

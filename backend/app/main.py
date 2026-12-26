@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import init_db
 from app.scheduler import start_scheduler
-from app.routers import listings, settings_router, admin
+from app.routers import listings, settings_router, admin, collection
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -22,6 +22,8 @@ async def lifespan(app: FastAPI):
             "Démarrage avec des modules inactifs faute de configuration :\n- %s",
             "\n- ".join(missing),
         )
+    if not settings.access_code:
+        logger.warning("Collection non protégée : définir ACCESS_CODE pour exiger un code d'accès.")
     start_scheduler()
     yield
 
@@ -38,6 +40,7 @@ app.add_middleware(
 app.include_router(listings.router)
 app.include_router(settings_router.router)
 app.include_router(admin.router)
+app.include_router(collection.router)
 
 
 @app.get("/api/health")

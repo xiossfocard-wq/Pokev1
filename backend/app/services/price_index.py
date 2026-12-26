@@ -152,6 +152,13 @@ def sync_series_batch(db: Session, batch_size: int = 6) -> dict:
     synced, total_cards = 0, 0
     for series in pending:
         cards = _client.fetch_series_cards(series.url, series_name=series.name)
+        if _client.prices_locked:
+            # Inutile de demander les series suivantes : elles sont toutes
+            # dans le meme cas. Les prix viennent de TCGdex (catalog.py).
+            series.last_error = "prix reserves aux membres connectes"
+            series.last_synced_at = datetime.utcnow()
+            db.commit()
+            break
         if not cards:
             series.last_error = "0 carte extraite"
             series.last_synced_at = datetime.utcnow()
