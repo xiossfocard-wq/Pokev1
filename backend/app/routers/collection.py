@@ -519,6 +519,15 @@ def update_wish(entry_id: int, body: WishPatch, db: Session = Depends(get_db)):
     return {"id": entry.id, "max_price_eur": entry.max_price_eur}
 
 
+@router.delete("/wishlist/cards/{card_id}", status_code=204)
+def unwish_card(card_id: str, db: Session = Depends(get_db)):
+    """Retire une carte des favoris depuis le catalogue ; sans effet si elle n'y est pas."""
+    entry = db.query(WishlistEntry).filter_by(card_id=card_id).first()
+    if entry is not None:
+        db.delete(entry)
+        db.commit()
+
+
 @router.delete("/wishlist/{entry_id}", status_code=204)
 def delete_wish(entry_id: int, db: Session = Depends(get_db)):
     db.delete(_get(db, WishlistEntry, entry_id, "Recherche"))

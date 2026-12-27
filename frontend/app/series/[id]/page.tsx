@@ -15,7 +15,7 @@ import { useCards } from "@/lib/useCards";
 export default function SetPage() {
   const id = decodeURIComponent(useParams<{ id: string }>().id);
   const router = useRouter();
-  const { data: set, error, refresh, add } = useCards(`set.${id}`, () => fetchSet(id));
+  const { data: set, error, refresh, add, wish } = useCards(`set.${id}`, () => fetchSet(id));
   const [view, setView] = useState<CardView>("all");
   const [sort, setSort] = useState<CardSort>("number");
   const [quick, setQuick] = useState(false);
@@ -83,6 +83,7 @@ export default function SetPage() {
           quick={quick}
           dim
           onAdd={add}
+          onWish={wish}
           onChanged={refresh}
           empty={view === "owned" ? "Aucune carte de cette extension pour l'instant." : "Extension complète : trésor trouvé !"}
         />

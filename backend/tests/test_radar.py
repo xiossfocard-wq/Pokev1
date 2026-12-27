@@ -134,6 +134,18 @@ class PipelineTests(BaseCase):
 
 
 class WishlistTests(BaseCase):
+    def test_favorite_from_the_catalog(self):
+        def wished():
+            return self.call("GET", "/catalog/search?q=OP09-119")[0]["wished"]
+
+        card_id = self.call("GET", "/catalog/search?q=OP09-119")[0]["id"]
+        self.call("POST", "/wishlist/many", json={"card_ids": [card_id]})
+        self.assertTrue(wished())
+        self.call("DELETE", f"/wishlist/cards/{card_id}", 204)
+        self.call("DELETE", f"/wishlist/cards/{card_id}", 204)   # deux appuis : sans effet
+        self.assertFalse(wished())
+        self.assertEqual(self.call("GET", "/wishlist")["entries"], [])
+
     def wish(self, card_id, **fields):
         return self.call("POST", "/wishlist", 201, json={"card_id": card_id, **fields})
 

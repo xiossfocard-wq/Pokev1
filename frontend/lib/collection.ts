@@ -390,6 +390,8 @@ export const addWishes = (card_ids: string[]) =>
   send<{ added: number }>("POST", "/api/wishlist/many", { card_ids });
 export const addWish = (card_id: string, max_price_eur: number | null) =>
   send<{ id: number }>("POST", "/api/wishlist", { card_id, max_price_eur });
+/** Retire une carte des favoris sans connaître sa recherche. */
+export const unwish = (card_id: string) => send<void>("DELETE", `/api/wishlist/cards/${encodeURIComponent(card_id)}`);
 export const deleteWish = (id: number) => send<void>("DELETE", `/api/wishlist/${id}`);
 
 // --- Vérifier une annonce ---

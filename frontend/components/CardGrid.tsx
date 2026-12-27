@@ -2,7 +2,8 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import CardSheet from "@/components/CardSheet";
-import CardTile, { CountBadge, gridClass, WishBadge } from "@/components/CardTile";
+import CardMarks from "@/components/CardMarks";
+import CardTile, { CountBadge, gridClass } from "@/components/CardTile";
 import Icon from "@/components/Icon";
 import { Chips, SortButton } from "@/components/ui";
 import type { CatalogCard } from "@/lib/collection";
@@ -85,7 +86,7 @@ const inView = (card: CatalogCard, view: CardView) =>
   view === "all" || (view === "rares" ? card.rare : (view === "owned") === card.owned > 0);
 
 /** Cartes d'une extension, d'un personnage ou d'un équipage. */
-export default function CardGrid({ cards, view, sort, quick, dim, onAdd, onChanged, empty }: {
+export default function CardGrid({ cards, view, sort, quick, dim, onAdd, onWish, onChanged, empty }: {
   /** Dans l'ordre des numéros. */
   cards: CatalogCard[];
   view: CardView;
@@ -94,16 +95,26 @@ export default function CardGrid({ cards, view, sort, quick, dim, onAdd, onChang
   /** Grise les cartes que tu n'as pas. */
   dim: boolean;
   onAdd: (card: CatalogCard, delta: 1 | -1) => void;
+  onWish: (card: CatalogCard, wished: boolean) => void;
   onChanged: () => void;
   empty: ReactNode;
 }) {
   const [open, setOpen] = useState<CatalogCard | null>(null);
+  // Une carte cochée dans « Manquantes » reste à sa place jusqu'au prochain
+  // filtre : sinon les suivantes glisseraient sous le doigt.
+  const [held, setHeld] = useState<{ view: CardView; ids: Set<string> }>({ view, ids: new Set() });
+  if (held.view !== view) setHeld({ view, ids: new Set() });
   const list = useMemo(() => {
-    const kept = cards.filter((card) => inView(card, view));
+    const kept = cards.filter((card) => inView(card, view) || held.ids.has(card.id));
     return sort === "number" ? kept : kept.sort(COMPARE[sort]);
-  }, [cards, view, sort]);
+  }, [cards, view, sort, held]);
   const { shown, sentinel } = useWindow(list, `${view}|${sort}`);
   const greyed = dim && cards.some((card) => card.owned > 0);
+
+  function mark(card: CatalogCard, delta: 1 | -1) {
+    setHeld((known) => ({ ...known, ids: new Set(known.ids).add(card.id) }));
+    onAdd(card, delta);
+  }
 
   return (
     <>
@@ -115,17 +126,18 @@ export default function CardGrid({ cards, view, sort, quick, dim, onAdd, onChang
               price={card.price_eur === null ? null : eurShort(card.price_eur)}
               dimmed={greyed && view !== "missing" && card.owned === 0}
               corner={
-                card.owned > 0 ? <CountBadge>{card.owned > 1 ? card.owned : <Icon name="check" className="h-4 w-4" />}</CountBadge>
-                : card.wished ? <WishBadge />
-                : null
+                quick && card.owned > 0
+                  ? <CountBadge>{card.owned > 1 ? card.owned : <Icon name="check" className="h-4 w-4" />}</CountBadge>
+                  : null
               }
-              onClick={() => (quick ? onAdd(card, 1) : setOpen(card))}
+              onClick={() => (quick ? mark(card, 1) : setOpen(card))}
             />
+            {!quick && <CardMarks card={card} onAdd={mark} onWish={onWish} onOpen={() => setOpen(card)} />}
             {quick && card.owned > 0 && (
               <button
                 type="button"
                 aria-label={`Retirer un exemplaire de ${card.name}`}
-                onClick={() => onAdd(card, -1)}
+                onClick={() => mark(card, -1)}
                 className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1"
               >
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-paper/95 text-ink">

@@ -254,7 +254,9 @@ export default function CardSheet({
                 Ne plus chercher
               </Button>
             ) : (
-              <Button disabled={busy || !detail} onClick={() => setMode({ kind: "wish" })}>Je la cherche</Button>
+              <Button disabled={busy || !detail} onClick={() => setMode({ kind: "wish" })}>
+                <Icon name="heart" className="h-4 w-4 text-bad" /> Je la cherche
+              </Button>
             )}
           </div>
         )}

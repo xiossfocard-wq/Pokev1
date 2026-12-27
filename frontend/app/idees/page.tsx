@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import CardSheet from "@/components/CardSheet";
+import CardMarks from "@/components/CardMarks";
 import CardTile from "@/components/CardTile";
 import PageHeader from "@/components/PageHeader";
 import { CATALOG_SECTIONS } from "@/components/Sections";
@@ -9,6 +10,7 @@ import { Chips, ErrorNote, Waking } from "@/components/ui";
 import { fetchIdeas, type Card, type Idea, type IdeaSection } from "@/lib/collection";
 import { eurShort } from "@/lib/format";
 import { useCached } from "@/lib/useCached";
+import { useMarks } from "@/lib/useMarks";
 
 const BUDGETS = ["5", "10", "20", "50", "100"].map((value) => ({ value, label: `${value} €` }));
 const REMEMBERED = "berry.budget";
@@ -28,8 +30,15 @@ const TEXTS: Record<IdeaSection["key"], { title: string; intro: string; caption?
 /** De belles cartes à ajouter, dans un budget. Nouveau tirage chaque jour. */
 export default function IdeasPage() {
   const [budget, setBudget] = useState("20");
-  const { data, error, refresh } = useCached(`ideas.${budget}`, () => fetchIdeas(budget));
+  const { data, error, refresh, setData } = useCached(`ideas.${budget}`, () => fetchIdeas(budget));
   const [open, setOpen] = useState<Card | null>(null);
+  // Pas de nouveau tirage après un appui : la carte marquée disparaîtrait
+  // avant qu'on puisse se raviser.
+  const { add, wish } = useMarks((id, next) =>
+    setData((known) => known && {
+      sections: known.sections.map((s) => ({ ...s, cards: s.cards.map((c) => (c.id === id ? { ...c, ...next(c) } : c)) })),
+    })
+  );
 
   useEffect(() => {
     try {
@@ -77,6 +86,7 @@ export default function IdeasPage() {
                 {cards.map((card) => (
                   <li key={card.id} className="w-28 shrink-0 lg:w-auto">
                     <CardTile card={card} price={eurShort(card.price_eur ?? 0)} caption={caption?.(card)} onClick={() => setOpen(card)} />
+                    <CardMarks card={card} onAdd={add} onWish={wish} onOpen={() => setOpen(card)} />
                   </li>
                 ))}
               </ul>

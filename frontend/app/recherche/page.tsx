@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import CardSheet from "@/components/CardSheet";
-import CardTile, { CardImage, CountBadge, gridClass, WishBadge } from "@/components/CardTile";
+import CardMarks from "@/components/CardMarks";
+import CardTile, { CardImage, gridClass } from "@/components/CardTile";
 import Icon from "@/components/Icon";
 import OfferRow from "@/components/OfferRow";
 import PageHeader from "@/components/PageHeader";
@@ -16,6 +17,7 @@ import {
 } from "@/lib/collection";
 import { errorText, eur, eurShort, plural, when } from "@/lib/format";
 import { useCached } from "@/lib/useCached";
+import { useMarks } from "@/lib/useMarks";
 import { useWindow } from "@/lib/useWindow";
 
 const TYPING_PAUSE_MS = 250;
@@ -27,6 +29,13 @@ export default function SearchPage() {
   const [searchError, setSearchError] = useState<string | null>(null);
   const [open, setOpen] = useState<Card | null>(null);
   const [version, setVersion] = useState(0);
+
+  const { add, wish, steady } = useMarks(
+    (id, next) => setResults((known) => known && known.map((c) => (c.id === id ? { ...c, ...next(c) } : c))),
+    refresh,
+  );
+  const read = useRef(steady);
+  read.current = steady;
 
   // Lien « Chercher « luffy » parmi les cartes » du catalogue.
   useEffect(() => {
@@ -42,7 +51,7 @@ export default function SearchPage() {
     }
     let current = true;
     const timer = setTimeout(() => {
-      searchCatalog(text)
+      read.current(() => searchCatalog(text))
         .then((cards) => {
           if (!current) return;
           setResults(cards);
@@ -100,17 +109,14 @@ export default function SearchPage() {
             )}
             <div className={gridClass}>
               {results?.map((card) => (
-                <CardTile
-                  key={card.id}
-                  card={card}
-                  price={card.price_eur === null ? null : eurShort(card.price_eur)}
-                  corner={
-                    card.owned > 0 ? <CountBadge>{card.owned}</CountBadge>
-                    : card.wished ? <WishBadge />
-                    : null
-                  }
-                  onClick={() => setOpen(card)}
-                />
+                <div key={card.id}>
+                  <CardTile
+                    card={card}
+                    price={card.price_eur === null ? null : eurShort(card.price_eur)}
+                    onClick={() => setOpen(card)}
+                  />
+                  <CardMarks card={card} onAdd={add} onWish={wish} onOpen={() => setOpen(card)} />
+                </div>
               ))}
             </div>
           </>
@@ -120,8 +126,8 @@ export default function SearchPage() {
             {!data && !error && <Waking />}
             {data && data.entries.length === 0 && (
               <EmptyState title="Quelle carte cherches-tu ?">
-                Trouve-la ci-dessus et touche « Je la cherche » avec ton prix maximum. Le radar la guette sur Vinted
-                et te prévient quand elle passe sous ton prix.
+                Touche le cœur d&apos;une carte, ici ou dans le catalogue : elle devient favorite et s&apos;enregistre dans
+                tes recherches. Le radar la guette sur Vinted et te prévient quand elle passe sous ton prix.
               </EmptyState>
             )}
             {data && data.entries.length > 0 && (

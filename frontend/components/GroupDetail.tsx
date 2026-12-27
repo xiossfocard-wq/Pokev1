@@ -35,7 +35,7 @@ export default function GroupDetail({ cacheKey, title, fetcher, character, back 
   back: { href: string; label: string };
 }) {
   const router = useRouter();
-  const { data, error, refresh, add } = useCards(cacheKey, fetcher);
+  const { data, error, refresh, add, wish } = useCards(cacheKey, fetcher);
   const [view, setView] = useState<CardView>("all");
   const [sort, setSort] = useState<CardSort>("number");
   const [quick, setQuick] = useState(false);
@@ -130,6 +130,7 @@ export default function GroupDetail({ cacheKey, title, fetcher, character, back 
           quick={quick}
           dim={quick}
           onAdd={add}
+          onWish={wish}
           onChanged={refresh}
           empty={
             view === "owned" ? "Tu n'as encore aucune de ces cartes."

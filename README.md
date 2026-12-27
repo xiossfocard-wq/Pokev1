@@ -10,7 +10,7 @@ aussi sur ordinateur.
 | Classeurs | Classeurs automatiques (belles cartes, un personnage, une couleur), extension complète avec les manquantes, ou classeur libre où l'on pose ses cartes. Chaque fiche de carte dit où elle se trouve : classeur, page, case |
 | Scanner | La caméra reconnaît une carte à la fois, ou une page de classeur entière. Les cartes lues s'ajoutent à la collection et se rangent à leur place dans le classeur |
 | Recherche | **Mes recherches** : par code (`OP05-119`), nom, couleur ou version (`luffy manga`, `zoro sp`), puis « Je la cherche » avec un prix maximum. **Vérifier** : colle ou partage une annonce Vinted, l'app dit si le prix est bon et quoi proposer. **Radar** : les annonces Vinted comparées au prix du marché, notées sur 100 |
-| Catalogue | Extensions, personnages et équipages avec l'avancement dans chacun, et des idées de belles cartes dans un budget, nouvelles chaque jour. « Ajout rapide » enregistre une carte par appui |
+| Catalogue | Extensions, personnages et équipages avec l'avancement dans chacun, et des idées de belles cartes dans un budget, nouvelles chaque jour. Sous chaque carte, la case « Je l'ai » la met dans la collection et le cœur en fait une favorite, donc une recherche. « Ajout rapide » enregistre un exemplaire par appui |
 
 La collection, les classeurs et les pages déjà vues restent consultables sans
 réseau. Les modifications demandent une connexion.
