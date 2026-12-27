@@ -4,6 +4,7 @@ from unittest import mock
 
 from app.models import AppSettings, CollectionItem, CollectionValue
 from app.services import movers
+from app.services.catalog import PRICES_KEY
 from tests.base import LUFFY, LUFFY_05, MANGA, NAMI, NAMI_ALT, SHANKS, TEACH, BaseCase
 
 
@@ -198,7 +199,7 @@ class ValueAlertTests(BaseCase):
         self.alerts()
         # Le rapprochement est corrige : la carte change de fiche Cardmarket.
         self.card(NAMI).product_id = 1
-        self.db.get(AppSettings, "onepiece_prices_at").value = "2020-01-01T00:00:00"
+        self.db.get(AppSettings, PRICES_KEY).value = "2020-01-01T00:00:00"
         self.db.commit()
         self.site.set_price(101, 60.0)
         self.site.set_price(102, 90.0)

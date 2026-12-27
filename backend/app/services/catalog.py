@@ -27,7 +27,10 @@ _prices_client = CardmarketFiles()
 
 CARDS_MAX_AGE = timedelta(hours=24)
 PRICES_MAX_AGE = timedelta(hours=12)
-_CARDS_KEY, _PRICES_KEY = "onepiece_cards_at", "onepiece_prices_at"
+# A augmenter quand les regles de lecture ou de rapprochement changent : le
+# prochain demarrage relit tout, au lieu de garder les anciens prix un jour.
+_RULES = 2
+CARDS_KEY, PRICES_KEY = f"onepiece_cards_at_{_RULES}", f"onepiece_prices_at_{_RULES}"
 
 SEARCH_LIMIT = 60
 FAMILIES = ("booster", "extra", "deck", "promo")
@@ -125,7 +128,7 @@ def refresh_cards(db: Session, client=None) -> Optional[int]:
     _upsert(db, CatalogSet, sets, _SET_COLUMNS)
     db.flush()
     added = _upsert(db, CatalogCard, data["cards"], _CARD_COLUMNS)
-    _mark_done(db, _CARDS_KEY)
+    _mark_done(db, CARDS_KEY)
     db.commit()
     logger.info("Catalogue : %d cartes dont %d nouvelles", len(data["cards"]), added)
     return added
@@ -167,7 +170,7 @@ def refresh_prices(db: Session, client=None) -> Optional[int]:
     ]
     if rematched:
         db.execute(update(CatalogCard), rematched)
-    _mark_done(db, _PRICES_KEY)
+    _mark_done(db, PRICES_KEY)
     db.commit()
     logger.info("Cardmarket : %d cartes cotees sur %d", len(rows), len(cards))
     return len(rows)
@@ -176,10 +179,10 @@ def refresh_prices(db: Session, client=None) -> Optional[int]:
 def run_catalog_sync(db: Session, cards_client=None, prices_client=None) -> dict:
     """Un passage de la tache de fond. Ne telecharge que ce qui a vieilli."""
     done = {"cards": None, "prices": None}
-    if _is_due(db, _CARDS_KEY, CARDS_MAX_AGE):
+    if _is_due(db, CARDS_KEY, CARDS_MAX_AGE):
         done["cards"] = refresh_cards(db, cards_client)
     # De nouvelles cartes attendent leur prix : on n'attend pas l'echeance.
-    if done["cards"] or _is_due(db, _PRICES_KEY, PRICES_MAX_AGE):
+    if done["cards"] or _is_due(db, PRICES_KEY, PRICES_MAX_AGE):
         done["prices"] = refresh_prices(db, prices_client)
     return done
 
@@ -347,7 +350,7 @@ def search_cards(db: Session, query: str, limit: int = SEARCH_LIMIT) -> List[Cat
 
 
 def catalog_status(db: Session) -> dict:
-    prices = db.get(AppSettings, _PRICES_KEY)
+    prices = db.get(AppSettings, PRICES_KEY)
     return {
         "sets": db.query(CatalogSet).count(),
         "cards": db.query(CatalogCard).count(),

@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 
 from app.models import AppSettings, CatalogCard
 from app.services import catalog
+from app.services.catalog import PRICES_KEY
 from tests.base import LUFFY, LUFFY_05, MANGA, NAMI, NAMI_ALT, TEACH, BaseCase
 
 
@@ -38,7 +39,7 @@ class SyncTests(BaseCase):
         self.assertEqual(self.site.calls, [])
 
     def test_new_prices_replace_old_ones_missing_ones_are_kept(self):
-        self.db.get(AppSettings, "onepiece_prices_at").value = (datetime.utcnow() - timedelta(days=1)).isoformat()
+        self.db.get(AppSettings, PRICES_KEY).value = (datetime.utcnow() - timedelta(days=1)).isoformat()
         self.db.commit()
         self.site.set_price(108, 30.0)
         self.site.set_price(101, None)
