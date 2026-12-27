@@ -151,19 +151,21 @@ export default function ListingCard({
               Prix marché introuvable
             </p>
           ) : (
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-[13px]">
-              {meta && <span className={`inline-block h-2 w-2 rounded-full ${meta.dot}`} />}
-              <span className="text-ink-soft">marché</span>
-              <span className="tabular font-semibold text-ink">
-                {formatEur(listing.reference_price)}
-              </span>
-              {meta && (
-                <span className={meta.text} title={detail?.reason ?? undefined}>
-                  · {meta.label}
-                  {detail?.matched_card && confidence !== "manual" ? ` · ${detail.matched_card} ${detail.matched_code ?? ""}` : ""}
+            <div className="mt-1.5 text-[13px]">
+              <p className="flex items-center gap-x-1.5">
+                {meta && <span className={`inline-block h-2 w-2 rounded-full ${meta.dot}`} />}
+                <span className="text-ink-soft">marché</span>
+                <span className="tabular font-semibold text-ink">
+                  {formatEur(listing.reference_price)}
                 </span>
+              </p>
+              {meta && (
+                <p className={meta.text} title={detail?.reason ?? undefined}>
+                  {meta.label}
+                  {detail?.matched_card && confidence !== "manual" ? ` · ${detail.matched_card} ${detail.matched_code ?? ""}` : ""}
+                </p>
               )}
-            </p>
+            </div>
           )}
 
           {detail?.warning && (
