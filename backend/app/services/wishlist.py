@@ -5,8 +5,9 @@ Le radar part d'une annonce et devine la carte. Ici c'est l'inverse : la
 carte est connue, on cherche les annonces qui la proposent. On n'accepte donc
 que des preuves solides : le code imprime, et une version compatible.
 """
+from collections import defaultdict
 from datetime import datetime
-from typing import List, Optional
+from typing import Dict, Iterable, List, Optional
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
@@ -34,22 +35,43 @@ def total_price(listing: Listing) -> float:
     return listing.price + (listing.shipping_price or 0.0)
 
 
-def offers_for(db: Session, card: CatalogCard) -> List[Listing]:
-    """Annonces en ligne pour cette carte, de la moins chere a la plus chere."""
-    rows = (
-        db.query(Listing)
+def _online(db: Session, *columns):
+    """Annonces encore en ligne, sans celles que tu as ecartees."""
+    return (
+        db.query(*(columns or (Listing,)))
         .filter(Listing.status.notin_([
             ListingStatus.IGNORED, ListingStatus.UNAVAILABLE, ListingStatus.REMOVED,
         ]))
         .filter(or_(
             Listing.manual_status.is_(None), Listing.manual_status.notin_(["hidden", "wrong_card"])
         ))
-        # Pre-tri en SQL sur le numero : le rapprochement precis se fait en
-        # Python, sur une poignee d'annonces au lieu de toutes.
-        .filter(Listing.title.contains(card.code.split("-")[1]))
-        .all()
     )
-    return sorted((l for l in rows if title_matches(l.title, card)), key=total_price)
+
+
+def _matching(listings: Iterable[Listing], card: CatalogCard) -> List[Listing]:
+    """Celles qui proposent cette carte, de la moins chere a la plus chere."""
+    return sorted((l for l in listings if title_matches(l.title, card)), key=total_price)
+
+
+def offers_for(db: Session, card: CatalogCard) -> List[Listing]:
+    # Pre-tri en SQL sur le numero : le rapprochement precis se fait en Python,
+    # sur une poignee d'annonces au lieu de toutes.
+    return _matching(_online(db).filter(Listing.title.contains(card.code.split("-")[1])), card)
+
+
+def offers_by_card(db: Session, cards: List[CatalogCard]) -> Dict[str, List[Listing]]:
+    """Comme offers_for, en deux requetes quel que soit le nombre de cartes."""
+    codes = {card.code for card in cards}
+    found = {}
+    for listing_id, title in _online(db, Listing.id, Listing.title) if codes else ():
+        named = codes.intersection(find_codes(title))
+        if named:
+            found[listing_id] = named
+    by_code = defaultdict(list)
+    for listing in db.query(Listing).filter(Listing.id.in_(list(found))) if found else ():
+        for code in found[listing.id]:
+            by_code[code].append(listing)
+    return {card.id: _matching(by_code[card.code], card) for card in cards}
 
 
 def ceiling(entry: WishlistEntry) -> Optional[float]:
@@ -80,9 +102,9 @@ def offer_to_dict(listing: Listing) -> dict:
     }
 
 
-def entry_to_dict(db: Session, entry: WishlistEntry) -> dict:
+def entry_to_dict(entry: WishlistEntry, listings: List[Listing]) -> dict:
     limit = ceiling(entry)
-    offers = [offer_to_dict(l) for l in offers_for(db, entry.card)]
+    offers = [offer_to_dict(l) for l in listings]
     return {
         "id": entry.id,
         "max_price_eur": entry.max_price_eur,
@@ -126,32 +148,33 @@ def hunt_next(db: Session, search) -> Optional[str]:
 
 def send_alerts(db: Session) -> int:
     """Previent des annonces au bon prix, une seule fois par annonce."""
+    entries = load_entries(db)
+    offers = offers_by_card(db, [entry.card for entry in entries])
+    already = {(entry_id, listing_id) for entry_id, listing_id in
+               db.query(WishlistAlert.entry_id, WishlistAlert.listing_id)}
+    due = [
+        (entry, listing) for entry in entries for listing in offers[entry.card_id]
+        if ceiling(entry) is not None and total_price(listing) <= ceiling(entry)
+        and (entry.id, listing.id) not in already
+    ]
     sent = 0
-    for entry in load_entries(db):
-        limit = ceiling(entry)
-        if limit is None:
-            continue
-        already = {alert.listing_id for alert in entry.alerts}
-        for listing in offers_for(db, entry.card):
-            if listing.id in already or total_price(listing) > limit:
-                continue
-            card = entry.card
-            price = total_price(listing)
-            limit_name = "Ton maximum" if entry.max_price_eur is not None else "Prix du marché"
-            # Pas d'envoi reussi, pas de trace : l'alerte repartira au
-            # prochain cycle au lieu de se perdre.
-            if notify(db, Alert(
-                f"🎯 {card.name} trouvée à {euros(price)}",
-                [
-                    f"{card_label(card)}, {card.set.name}",
-                    f"{limit_name} : {euros(limit)}" + ("" if listing.shipping_price else " (annonce hors port)"),
-                    listing.title,
-                ],
-                listing.url,
-            )):
-                db.add(WishlistAlert(entry_id=entry.id, listing_id=listing.id))
-                db.commit()
-                sent += 1
+    for entry, listing in due:
+        card = entry.card
+        limit_name = "Ton maximum" if entry.max_price_eur is not None else "Prix du marché"
+        # Pas d'envoi reussi, pas de trace : l'alerte repartira au prochain
+        # cycle au lieu de se perdre.
+        if notify(db, Alert(
+            f"🎯 {card.name} trouvée à {euros(total_price(listing))}",
+            [
+                f"{card_label(card)}, {card.set.name}",
+                f"{limit_name} : {euros(ceiling(entry))}" + ("" if listing.shipping_price else " (annonce hors port)"),
+                listing.title,
+            ],
+            listing.url,
+        )):
+            db.add(WishlistAlert(entry_id=entry.id, listing_id=listing.id))
+            db.commit()
+            sent += 1
     return sent
 
 

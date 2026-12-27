@@ -121,6 +121,23 @@ class AutoBinderTests(BinderCase):
         self.assertEqual([s["copies"] for s in body["slots"]], [2])
         self.assertEqual(body["value_eur"], 3600.0)
 
+    def test_every_screen_gives_the_same_place(self):
+        # La fiche ne lit que sa carte, la liste lit tout : meme reponse.
+        for card_id in (LUFFY, LUFFY_05, "ST21-001", MANGA, NAMI, NAMI_ALT, TEACH, SHANKS):
+            self.add(card_id, quantity=2)
+        hand, _, _ = self.binder()["id"], self.auto("rares"), self.auto("color", "violet")
+        self.binder(kind="set", set_id="op09")
+        self.place(hand, 11, MANGA)     # double : un a la main, un dans les belles cartes
+        self.place(hand, 3, SHANKS)
+        items = self.call("GET", "/collection")["items"]
+        self.assertEqual([i["card"]["id"] for i in items if i["place"] is None], ["ST21-001"])
+        for item in items:
+            card = item["card"]
+            with self.subTest(card["id"]):
+                self.assertEqual(self.call("GET", f"/catalog/cards/{card['id']}")["place"], item["place"])
+                checked = self.call("POST", "/check", json={"text": f"{card['name']} {card['code']}"})["cards"]
+                self.assertEqual({c["id"]: c["place"] for c in checked}[card["id"]], item["place"])
+
     def test_suggestions_come_from_the_collection(self):
         for card_id in (LUFFY, LUFFY_05, SHANKS):
             self.add(card_id)

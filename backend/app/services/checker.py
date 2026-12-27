@@ -90,7 +90,6 @@ def check(db: Session, text: str) -> dict:
     else:
         cards = _by_name(db, title)
 
-    places = binders.Shelf(db).places() if cards else {}
     return {
         "url": url,
         "title": typed or address_title,
@@ -101,5 +100,8 @@ def check(db: Session, text: str) -> dict:
         "fake": looks_fake(title),
         "lot": looks_like_lot(title),
         "asian": bool(_JAPANESE.search(plain(title)) or _CHINESE.search(plain(title))),
-        "cards": [{**card, "place": places.get(card["id"])} for card in with_ownership(db, cards)],
+        "cards": [
+            {**card, "place": binders.place_of(db, card["id"]) if card["owned"] else None}
+            for card in with_ownership(db, cards)
+        ],
     }

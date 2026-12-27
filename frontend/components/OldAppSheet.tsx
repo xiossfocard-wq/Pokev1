@@ -3,25 +3,27 @@
 import { useEffect, useState } from "react";
 import { toast } from "@/components/Toaster";
 import { Button, ErrorNote, Sheet } from "@/components/ui";
-import { fetchOldApp, fetchOldAppStatus, importOldApp, type OldApp } from "@/lib/account";
+import { fetchLastImport, fetchOldApp, importOldApp, type OldApp, type OldAppImport } from "@/lib/account";
 import { errorText, plural, when } from "@/lib/format";
 
-const copies = (data: OldApp) => data.cartes.reduce((sum, card) => sum + (card.exemplaires?.length ?? 0), 0);
+const DOWN = "L'autre app ne répond pas. Ouvre-la une fois dans un onglet, attends qu'elle s'affiche, puis reviens ici.";
+
+/** Cartes rangées là-bas depuis la dernière reprise. */
+const newCopies = (data: OldApp, until: string | null) =>
+  data.cartes.flatMap((card) => card.exemplaires ?? []).filter((copy) => !until || (copy.achetee_le ?? "") > until).length;
 
 /** Reprend les cartes et la liste de l'autre app One Piece, sans rien y changer. */
 export default function OldAppSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [data, setData] = useState<OldApp | null>(null);
-  const [importedAt, setImportedAt] = useState<string | null>(null);
+  const [last, setLast] = useState<OldAppImport | null>(null);
   const [unknown, setUnknown] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
-    fetchOldAppStatus().then((s) => current && setImportedAt(s.imported_at)).catch(() => {});
-    fetchOldApp()
-      .then((found) => current && setData(found))
-      .catch(() => current && setError("L'autre app ne répond pas. Ouvre-la une fois dans un onglet, attends qu'elle s'affiche, puis reviens ici."));
+    fetchLastImport().then((found) => current && setLast(found)).catch((err) => current && setError(errorText(err)));
+    fetchOldApp().then((found) => current && setData(found)).catch(() => current && setError(DOWN));
     return () => {
       current = false;
     };
@@ -46,7 +48,8 @@ export default function OldAppSheet({ onClose, onDone }: { onClose: () => void; 
     setBusy(false);
   }
 
-  const count = data ? copies(data) : 0;
+  const count = data && last ? newCopies(data, last.until) : 0;
+  const again = last?.imported_at ? when(last.imported_at) : null;
   return (
     <Sheet title="Mon autre app One Piece" onClose={unknown ? onDone : onClose}>
       <div className="space-y-4 text-[15px] text-ink">
@@ -62,28 +65,28 @@ export default function OldAppSheet({ onClose, onDone }: { onClose: () => void; 
             <p className="text-ink-soft">Ajoute-les depuis « Recherche », par leur code.</p>
             <Button tone="primary" className="w-full" onClick={onDone}>Voir ma collection</Button>
           </>
-        ) : !data ? (
+        ) : !data || !last ? (
           !error && (
             <p role="status" className="py-8 text-center text-ink-soft">
               Lecture de l&apos;autre app… Son serveur peut mettre une minute à se réveiller.
             </p>
           )
-        ) : count === 0 && data.suivi.length === 0 ? (
-          <p className="py-6 text-center text-ink-soft">L&apos;autre app est vide : rien à reprendre.</p>
+        ) : count === 0 && (again || data.suivi.length === 0) ? (
+          <p className="py-6 text-center text-ink-soft">
+            {again ? `Tout a été repris ${again}. Rien de nouveau depuis.` : "L'autre app est vide : rien à reprendre."}
+          </p>
         ) : (
           <>
             <p>
-              J&apos;y trouve <b>{plural(count, "carte possédée", "cartes possédées")}</b> et{" "}
-              <b>{plural(data.suivi.length, "carte suivie", "cartes suivies")}</b>. Elles s&apos;ajoutent ici ; rien ne
-              change dans l&apos;autre app.
+              J&apos;y trouve{" "}
+              <b>{again ? plural(count, "nouvelle carte", "nouvelles cartes") : plural(count, "carte possédée", "cartes possédées")}</b>
+              {again
+                ? <> depuis la reprise faite {again}</>
+                : data.suivi.length > 0 && <> et <b>{plural(data.suivi.length, "carte suivie", "cartes suivies")}</b></>}
+              . {count > 1 || !again ? "Elles s'ajoutent" : "Elle s'ajoute"} ici ; rien ne change dans l&apos;autre app.
             </p>
-            {importedAt && (
-              <ErrorNote>
-                Déjà reprises {when(importedAt)}. Recommencer ajouterait les mêmes cartes une seconde fois.
-              </ErrorNote>
-            )}
             <Button tone="primary" className="w-full" disabled={busy} onClick={save}>
-              {busy ? "Reprise en cours…" : importedAt ? "Les ajouter encore" : "Tout reprendre"}
+              {busy ? "Reprise en cours…" : again ? "Ajouter" : "Tout reprendre"}
             </Button>
           </>
         )}

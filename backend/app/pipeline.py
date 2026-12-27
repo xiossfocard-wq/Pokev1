@@ -92,7 +92,7 @@ def _resolve_reference_price(db: Session, listing: Listing) -> tuple:
             "matched_card": "Prix saisi par toi",
             "matched_code": None,
             "confidence": "manual",
-            "reason": "prix de marche que tu as corrige toi-meme",
+            "reason": "prix de marché que tu as corrigé toi-même",
             "source": "manuel",
             "candidates_count": 1,
             "price_spread_eur": 0.0,

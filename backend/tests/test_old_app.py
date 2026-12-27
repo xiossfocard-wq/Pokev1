@@ -6,7 +6,10 @@ class OldAppTests(BaseCase):
     def card_row(self, card_code, slug, name, *copies, **fields):
         return {
             "id": 1, "card_code": card_code, "name_slug": slug, "display_name": name, "language": "fr",
-            "exemplaires": [{"id": 1, "prix_paye": p, "etat": e, "achetee_le": None} for p, e in copies], **fields,
+            "exemplaires": [
+                {"id": 1, "prix_paye": price, "etat": condition, "achetee_le": day[0] if day else None}
+                for price, condition, *day in copies
+            ], **fields,
         }
 
     def test_cards_and_wishes_come_back(self):
@@ -36,6 +39,22 @@ class OldAppTests(BaseCase):
         entry = self.call("GET", "/wishlist")["entries"][0]
         self.assertEqual((entry["card"]["id"], entry["max_price_eur"]), (SHANKS, 5))
         self.assertIsNotNone(self.call("GET", "/old-app")["imported_at"])
+
+    def test_a_second_import_only_brings_the_new_copies(self):
+        before = (12.5, "NM", "2026-12-01T10:00:00.250000")
+        body = {"cartes": [self.card_row("OP09-119", "monkey-d-luffy", "Monkey D. Luffy", before)]}
+        self.assertEqual(self.call("POST", "/old-app", json=body)["added"], 1)
+        self.assertEqual(self.call("GET", "/old-app")["until"], before[2])
+        self.assertEqual(self.call("POST", "/old-app", json=body)["added"], 0)
+
+        after = (9, "NM", "2026-12-20T18:30:00")
+        body["cartes"][0] = self.card_row("OP09-119", "monkey-d-luffy", "Monkey D. Luffy", before, after)
+        self.assertEqual(self.call("POST", "/old-app", json=body)["added"], 1)
+        prices = {i["purchase_price_eur"] for i in self.call("GET", "/collection")["items"]}
+        self.assertEqual(prices, {12.5, 9})
+        # Une reprise a vide ne fait pas oublier la date.
+        self.call("POST", "/old-app", json={})
+        self.assertEqual(self.call("POST", "/old-app", json=body)["added"], 0)
 
     def test_an_empty_old_app_changes_nothing(self):
         self.assertEqual(self.call("POST", "/old-app", json={}), {"added": 0, "wished": 0, "unknown": []})

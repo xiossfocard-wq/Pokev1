@@ -47,13 +47,14 @@ def unit_value(item: CollectionItem) -> Optional[float]:
     return None if price is None else round(price * CONDITION_COEF.get(item.condition, 1.0), 2)
 
 
-def load_items(db: Session) -> List[CollectionItem]:
-    return (
+def load_items(db: Session, card_id: Optional[str] = None) -> List[CollectionItem]:
+    """Toute la collection, ou les exemplaires d'une seule carte."""
+    rows = (
         db.query(CollectionItem)
         .options(joinedload(CollectionItem.card).joinedload(CatalogCard.set))
         .order_by(CollectionItem.created_at.desc(), CollectionItem.id.desc())
-        .all()
     )
+    return rows.all() if card_id is None else rows.filter(CollectionItem.card_id == card_id).all()
 
 
 def item_to_dict(item: CollectionItem) -> dict:

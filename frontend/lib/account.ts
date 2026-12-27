@@ -40,8 +40,13 @@ const OLD_APP = "https://one-piece-deal-hunter-backend.onrender.com";
 const OLD_APP_WAIT_MS = 90_000;
 
 export interface OldApp {
-  cartes: { display_name?: string; exemplaires?: unknown[] }[];
+  cartes: { exemplaires?: { achetee_le?: string | null }[] }[];
   suivi: unknown[];
+}
+export interface OldAppImport {
+  imported_at: string | null;
+  /** Date d'ajout, là-bas, de la dernière carte reprise. */
+  until: string | null;
 }
 async function readOldApp<T>(path: string): Promise<T> {
   const answer = await fetch(`${OLD_APP}${path}`, { cache: "no-store", signal: AbortSignal.timeout(OLD_APP_WAIT_MS) });
@@ -53,6 +58,6 @@ export async function fetchOldApp(): Promise<OldApp> {
   const { cartes } = await readOldApp<{ cartes: OldApp["cartes"] }>("/api/collection");
   return { cartes, suivi: await readOldApp<unknown[]>("/api/suivi") };
 }
-export const fetchOldAppStatus = () => apiFetch<{ imported_at: string | null }>("/api/old-app");
+export const fetchLastImport = () => apiFetch<OldAppImport>("/api/old-app");
 export const importOldApp = (data: OldApp) =>
   send<{ added: number; wished: number; unknown: string[] }>("POST", "/api/old-app", data);

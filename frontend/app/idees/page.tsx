@@ -1,0 +1,91 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import CardSheet from "@/components/CardSheet";
+import CardTile from "@/components/CardTile";
+import PageHeader from "@/components/PageHeader";
+import { CATALOG_SECTIONS } from "@/components/Sections";
+import { Chips, ErrorNote, Waking } from "@/components/ui";
+import { fetchIdeas, type Card, type Idea, type IdeaSection } from "@/lib/collection";
+import { eurShort } from "@/lib/format";
+import { useCached } from "@/lib/useCached";
+
+const BUDGETS = ["5", "10", "20", "50", "100"].map((value) => ({ value, label: `${value} €` }));
+const REMEMBERED = "berry.budget";
+
+const month = (card: Idea) => {
+  const trend = Math.round(card.trend_30d_percent ?? 0);
+  return <span className={`tabular font-bold ${trend > 0 ? "text-good" : "text-bad"}`}>{trend > 0 ? "+" : "−"}{Math.abs(trend)} %</span>;
+};
+
+const TEXTS: Record<IdeaSection["key"], { title: string; intro: string; caption?: (card: Idea) => React.ReactNode }> = {
+  mine: { title: "Pour ta collection", intro: "Les personnages que tu as le plus.", caption: (card) => `Tu en as déjà ${card.yours}` },
+  famous: { title: "Grands personnages", intro: "Les plus présents du jeu, encore à ce prix." },
+  falling: { title: "En baisse", intro: "Sous leur moyenne du mois.", caption: month },
+  rising: { title: "En hausse", intro: "Au-dessus de leur moyenne du mois. Rien ne dit que ça dure.", caption: month },
+};
+
+/** De belles cartes à ajouter, dans un budget. Nouveau tirage chaque jour. */
+export default function IdeasPage() {
+  const [budget, setBudget] = useState("20");
+  const { data, error, refresh } = useCached(`ideas.${budget}`, () => fetchIdeas(budget));
+  const [open, setOpen] = useState<Card | null>(null);
+
+  useEffect(() => {
+    try {
+      const last = localStorage.getItem(REMEMBERED);
+      if (last && BUDGETS.some((b) => b.value === last)) setBudget(last);
+    } catch {
+      /* stockage bloqué */
+    }
+  }, []);
+
+  function choose(value: string) {
+    setBudget(value);
+    try {
+      localStorage.setItem(REMEMBERED, value);
+    } catch {
+      /* stockage bloqué */
+    }
+  }
+
+  return (
+    <>
+      <PageHeader title="Catalogue" sections={CATALOG_SECTIONS}>
+        <Chips label="Prix par carte" value={budget} options={BUDGETS} onChange={choose} />
+      </PageHeader>
+
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-5">
+        {error && <ErrorNote>{error}</ErrorNote>}
+        {!data && !error && <Waking />}
+        {data && (
+          <p className="text-[15px] text-ink-soft">
+            {data.sections.length > 0
+              ? `De belles cartes que tu n'as pas, à ${budget} € ou moins. D'autres t'attendent demain.`
+              : "Rien à ce prix aujourd'hui. Essaie plus haut."}
+          </p>
+        )}
+        {data?.sections.map(({ key, cards }) => {
+          const { title, intro, caption } = TEXTS[key];
+          return (
+            <section key={key} aria-label={title} className="space-y-2.5">
+              <div>
+                <h2 className="font-display text-lg text-ink">{title}</h2>
+                <p className="text-[13px] text-ink-soft">{intro}</p>
+              </div>
+              <ul className="no-scrollbar -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 pt-1 lg:mx-0 lg:grid lg:grid-cols-9 lg:overflow-visible lg:px-0">
+                {cards.map((card) => (
+                  <li key={card.id} className="w-28 shrink-0 lg:w-auto">
+                    <CardTile card={card} price={eurShort(card.price_eur ?? 0)} caption={caption?.(card)} onClick={() => setOpen(card)} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </main>
+
+      {open && <CardSheet card={open} onClose={() => setOpen(null)} onChanged={refresh} />}
+    </>
+  );
+}

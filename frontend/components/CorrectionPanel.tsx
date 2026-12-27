@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { correctListing, type CorrectionAction, type Listing } from "@/lib/api";
+import { errorText } from "@/lib/format";
 
 interface CorrectionPanelProps {
   listing: Listing;
@@ -15,7 +16,7 @@ function formatEur(value: number | null | undefined): string {
   return value.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 }
 
-const BTN = "min-h-10 rounded-md border bg-card px-3 text-[13px] font-bold transition-colors disabled:opacity-40";
+const BTN = "inline-flex min-h-10 items-center rounded-md border bg-card px-3 text-[13px] font-bold transition-colors disabled:opacity-40";
 const BTN_QUIET = `${BTN} border-line-strong text-ink-soft hover:border-line-strong hover:text-ink`;
 const BTN_NEUTRAL = `${BTN} border-line-strong text-ink hover:border-sea hover:text-sea`;
 const BTN_DANGER = `${BTN} border-line-strong text-ink hover:border-bad hover:text-bad`;
@@ -47,7 +48,7 @@ export default function CorrectionPanel({ listing, cardmarketUrl, searchUrl, onC
       setPriceInput("");
       onChanged?.(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

@@ -37,13 +37,29 @@ def save(db: Session, card_ids: List[Optional[str]], add: str,
     seulement celles que la collection n'a pas encore, « none » aucune. Avec un
     classeur, chacune va aussi dans sa pochette ; None laisse la pochette en
     l'etat.
+
+    Un exemplaire ne peut pas etre dans deux pochettes : pour « missing », une
+    carte deja rangee ailleurs est donc un double, a ajouter s'il manque.
     """
     known = {
         card.id: card for card in
         db.query(CatalogCard).filter(CatalogCard.id.in_({c for c in card_ids if c}))
     }
+    pockets = {}
+    if binder is not None:
+        first = (page - 1) * binder.pockets
+        pockets = {
+            position: card_id for position, card_id in enumerate(card_ids[:binder.pockets], start=first)
+            if card_id in known
+        }
+
     wanted = Counter(card_id for card_id in card_ids if card_id in known)
     if add == "missing":
+        if binder is not None:
+            wanted.update(
+                slot.card_id for slot in db.query(BinderSlot).filter(BinderSlot.card_id.in_(list(known)))
+                if slot.binder_id != binder.id or slot.position not in pockets
+            )
         owned = collection.owned_by_card(db)
         wanted = {card_id: count - owned.get(card_id, 0) for card_id, count in wanted.items()}
     elif add == "none":
@@ -53,23 +69,17 @@ def save(db: Session, card_ids: List[Optional[str]], add: str,
         for card_id, count in wanted.items() if count > 0
     ])
 
-    placed = 0
-    if binder is not None:
-        first = (page - 1) * binder.pockets
+    if pockets:
         slots = {
             slot.position: slot for slot in db.query(BinderSlot).filter(
-                BinderSlot.binder_id == binder.id, BinderSlot.position >= first,
-                BinderSlot.position < first + binder.pockets,
+                BinderSlot.binder_id == binder.id, BinderSlot.position.in_(list(pockets)),
             )
         }
-        for position, card_id in enumerate(card_ids[:binder.pockets], start=first):
-            if card_id not in known:
-                continue
+        for position, card_id in pockets.items():
             slot = slots.get(position)
             if slot is None:
                 slot = BinderSlot(binder_id=binder.id, position=position)
                 db.add(slot)
             slot.card_id = card_id
-            placed += 1
         db.commit()
-    return {"added": added, "placed": placed}
+    return {"added": added, "placed": len(pockets)}

@@ -14,6 +14,7 @@ export const CATALOG_SECTIONS: Section[] = [
   { href: "/series", label: "Extensions" },
   { href: "/personnages", label: "Personnages" },
   { href: "/equipages", label: "Équipages" },
+  { href: "/idees", label: "Idées" },
 ];
 
 /** Passe d'un écran à l'autre au sein d'un même onglet. Tient lieu de titre. */
@@ -29,7 +30,7 @@ export default function Sections({ sections, label }: { sections: Section[]; lab
               <Link
                 href={href}
                 aria-current={here ? "page" : undefined}
-                className={`flex h-10 items-center whitespace-nowrap rounded-full px-3.5 text-[15px] transition-colors ${
+                className={`flex h-10 items-center whitespace-nowrap rounded-full px-2.5 text-[15px] transition-colors min-[380px]:px-3.5 ${
                   here ? "bg-sea font-bold text-sail" : "text-ink-soft hover:text-ink"
                 }`}
               >

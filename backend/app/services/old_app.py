@@ -2,8 +2,9 @@
 Reprise de ce qui etait range dans l'ancienne app One Piece.
 
 Elle designe une carte par son code et par un nom dont la fin donne la version
-(« ...-parallele », « ...-parallele-2 »), et compte un exemplaire par ligne.
-Rien n'y est modifie ni supprime : on ne fait que lire ce qu'elle affiche.
+(« ...-parallele », « ...-parallele-2 »), et compte un exemplaire par ligne,
+avec sa date d'ajout : une seconde reprise ne ramene que les cartes rangees
+la-bas depuis la premiere. Rien n'y est modifie ni supprime.
 """
 import re
 from datetime import datetime
@@ -16,14 +17,15 @@ from app.models import AppSettings, CatalogCard, WishlistEntry
 from app.services import collection, wishlist
 from app.services.catalog import versions_of
 
-_KEY = "old_app_imported_at"
+_KEY = "old_app"
 _RANK = re.compile(r"-(?:parallele|alternative|alt)(?:-(\d+))?$")
 _CONDITIONS = {"NM": "NM", "LP": "LP", "MP": "PL", "HP": "PO", "DMG": "PO"}
 
 
-def imported_at(db: Session) -> Optional[str]:
+def last_import(db: Session) -> dict:
+    """Date de la derniere reprise, et de l'exemplaire le plus recent repris."""
     row = db.get(AppSettings, _KEY)
-    return row.value if row else None
+    return row.value if row else {"imported_at": None, "until": None}
 
 
 def _pick(versions: List[CatalogCard], row: dict) -> Optional[CatalogCard]:
@@ -49,13 +51,20 @@ def _pick(versions: List[CatalogCard], row: dict) -> Optional[CatalogCard]:
 def bring_back(db: Session, owned: List[dict], watched: List[dict]) -> dict:
     """Ajoute les cartes possedees et suivies ; rend ce qui n'a pas ete reconnu."""
     versions = versions_of(db, list({r["card_code"] for r in owned + watched if r.get("card_code")}))
+    until = last_import(db)["until"] or ""
+    newest = until
     unknown, rows = [], []
     for row in owned:
+        # Dates au format ISO : l'ordre du texte est celui du temps.
+        copies = [c for c in row.get("exemplaires") or [] if not until or (c.get("achetee_le") or "") > until]
+        if not copies:
+            continue
+        newest = max([newest, *(c.get("achetee_le") or "" for c in copies)])
         card = _pick(versions.get(row.get("card_code"), []), row)
         if card is None:
             unknown.append(row.get("display_name") or row.get("name_slug") or "?")
             continue
-        for copy in row.get("exemplaires") or []:
+        for copy in copies:
             rows.append({
                 "card_id": card.id, "quantity": 1,
                 "condition": _CONDITIONS.get(copy.get("etat"), "NM"),
@@ -65,6 +74,10 @@ def bring_back(db: Session, owned: List[dict], watched: List[dict]) -> dict:
     for row in rows:
         if row["language"] not in collection.LANGUAGES:
             row["language"] = "fr"
+    # Enregistre avec les cartes, d'un seul bloc : jamais l'un sans l'autre.
+    db.merge(AppSettings(key=_KEY, value={
+        "imported_at": datetime.utcnow().isoformat(), "until": newest or None,
+    }))
     added = collection.add_many(db, rows)
 
     have = {card_id for card_id in collection.owned_by_card(db)}
@@ -78,6 +91,4 @@ def bring_back(db: Session, owned: List[dict], watched: List[dict]) -> dict:
             wishlist.add(db, card, row.get("prix_max"))
             known.add(card.id)
             wished += 1
-    db.merge(AppSettings(key=_KEY, value=datetime.utcnow().isoformat()))
-    db.commit()
     return {"added": added, "wished": wished, "unknown": unknown}

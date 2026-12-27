@@ -142,16 +142,11 @@ export default function CollectionPage() {
             if (chosen) setImporting(chosen);
           }}
         />
-        {(failure ?? error) && (
-          <ErrorNote>
-            {failure ?? error}
-            {!failure && data && " Tu vois ta collection telle qu'à ta dernière visite."}
-          </ErrorNote>
-        )}
+        {(failure ?? error) && <ErrorNote>{failure ?? error}</ErrorNote>}
         {!data && !error && <Waking />}
 
         {data && data.items.length > 0 && (
-          <div className={`grid gap-4 lg:grid-cols-2 ${stale ? "opacity-60" : ""}`}>
+          <div className={`grid gap-4 lg:grid-cols-2 ${stale && !error ? "opacity-60" : ""}`}>
             <Bounty data={data} onOpen={setOpen} />
             <div className="flex flex-col gap-4">
               <section className="rounded-lg border border-line-strong bg-card p-4">

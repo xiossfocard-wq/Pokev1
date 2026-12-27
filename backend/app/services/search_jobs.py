@@ -59,7 +59,7 @@ class SearchJob:
         self.id = job_id
         self.query = query
         self.status = STATUS_PENDING
-        self.message = "En attente de demarrage…"
+        self.message = "En attente de démarrage…"
         self.listing_ids: list = []
         self.error: Optional[str] = None
         self.created_at = datetime.utcnow()
@@ -129,12 +129,12 @@ class SearchJobStore:
         try:
             worker(job)
             job.status = STATUS_DONE
-            job.message = f"{len(job.listing_ids)} annonce(s) trouvee(s)."
+            job.message = f"{len(job.listing_ids)} annonce(s) trouvée(s)."
         except Exception as exc:  # noqa: BLE001 - on veut remonter l'erreur telle quelle
             logger.exception("Recherche ciblee '%s' echouee", job.query)
             job.status = STATUS_ERROR
             job.error = str(exc)
-            job.message = "La recherche a echoue."
+            job.message = "La recherche a échoué."
         finally:
             job.finished_at = datetime.utcnow()
 

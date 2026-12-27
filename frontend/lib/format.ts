@@ -55,5 +55,6 @@ export function fold(text: string): string {
 
 export function errorText(error: unknown): string {
   if (error instanceof ApiError) return error.detail || `Le serveur a répondu ${error.status}.`;
+  if (!navigator.onLine) return "Pas de connexion internet.";
   return "Serveur injoignable. S'il vient de se réveiller, réessaie dans une minute.";
 }

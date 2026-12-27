@@ -67,7 +67,7 @@ def list_listings(
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    "Source inconnue : « {0} ». Valeurs acceptees : {1}."
+                    "Source inconnue : « {0} ». Valeurs acceptées : {1}."
                 ).format(source, ", ".join(sorted(plateforme.value for plateforme in SourcePlatform))),
             )
 
@@ -119,7 +119,7 @@ def correct_listing(
     if correction.action not in ACTIONS_CORRECTION:
         raise HTTPException(
             status_code=400,
-            detail=f"Action inconnue. Valeurs acceptees : {', '.join(sorted(ACTIONS_CORRECTION))}.",
+            detail=f"Action inconnue. Valeurs acceptées : {', '.join(sorted(ACTIONS_CORRECTION))}.",
         )
 
     listing = db.query(Listing).filter(Listing.id == listing_id).first()
@@ -130,7 +130,7 @@ def correct_listing(
         if correction.price is None or correction.price <= 0:
             raise HTTPException(
                 status_code=400,
-                detail="Indique un prix de marche superieur a 0.",
+                detail="Indique un prix de marché supérieur à 0.",
             )
         listing.manual_reference_price = correction.price
         listing.manual_status = None
@@ -195,9 +195,8 @@ def get_search_result(job_id: str, db: Session = Depends(get_db)):
         raise HTTPException(
             status_code=404,
             detail=(
-                "Recherche inconnue ou expiree (les resultats sont gardes "
-                "30 min, et sont perdus si le serveur redemarre). Relance "
-                "la recherche."
+                "Recherche inconnue ou expirée : les résultats sont gardés "
+                "30 minutes, et perdus si le serveur redémarre. Relance-la."
             ),
         )
 

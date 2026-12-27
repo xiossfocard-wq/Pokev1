@@ -38,9 +38,10 @@ class Shelf:
     manque.
     """
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, card_id: Optional[str] = None):
+        """`card_id` : ne lit que cette carte. Voir place_of."""
         self.db = db
-        self.items: List[CollectionItem] = load_items(db)
+        self.items: List[CollectionItem] = load_items(db, card_id)
         self.quantity: Dict[str, int] = defaultdict(int)
         self.value: Dict[str, float] = {}
         self.cards: Dict[str, CatalogCard] = {}
@@ -60,7 +61,7 @@ class Shelf:
             .options(joinedload(BinderSlot.card).joinedload(CatalogCard.set))
             .order_by(BinderSlot.binder_id, BinderSlot.position)
         )
-        for slot in rows:
+        for slot in rows if card_id is None else rows.filter(BinderSlot.card_id == card_id):
             self.slots[slot.binder_id].append(slot)
             self.filled[slot.id] = left.get(slot.card_id, 0) > 0
             left[slot.card_id] = left.get(slot.card_id, 0) - 1
@@ -190,6 +191,15 @@ class Shelf:
             "value_eur": self.value.get(card_id),
             "card": card_to_dict(self.cards[card_id]),
         }
+
+
+def place_of(db: Session, card_id: str) -> Optional[dict]:
+    """Emplacement d'une carte. Toute la collection n'est relue que si la carte
+    est dans un classeur automatique : son rang y depend des autres."""
+    shelf = Shelf(db, card_id)
+    if any(shelf.auto.values()):
+        shelf = Shelf(db)
+    return shelf.places().get(card_id)
 
 
 def place(db: Session, binder: Binder, position: int, card_id: str) -> None:

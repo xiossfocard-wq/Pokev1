@@ -45,6 +45,19 @@ class ScannerTests(BaseCase):
         self.assertEqual(self.scan([LUFFY, SHANKS, NAMI], add="none"), {"added": 0, "placed": 0})
         self.assertNotIn(NAMI, self.owned())
 
+    def test_a_card_filed_elsewhere_is_a_second_copy(self):
+        binder = self.binder()
+        first, second = [LUFFY, SHANKS, *[None] * 7], [LUFFY, NAMI, *[None] * 7]
+        self.assertEqual(self.scan(first, add="missing", binder_id=binder, page=1)["added"], 2)
+        # Relire la meme page n'ajoute rien ; la revoir page 2, si.
+        self.assertEqual(self.scan(first, add="missing", binder_id=binder, page=1)["added"], 0)
+        self.assertEqual(self.scan(second, add="missing", binder_id=binder, page=2)["added"], 2)
+        self.assertEqual(self.owned(), {LUFFY: (2, "fr"), SHANKS: (1, "fr"), NAMI: (1, "fr")})
+        # Un double deja saisi suffit.
+        self.add(SHANKS)
+        other = self.binder(name="Doubles")
+        self.assertEqual(self.scan([SHANKS], add="missing", binder_id=other)["added"], 0)
+
     def test_only_a_free_binder_can_be_filled(self):
         rares = self.binder(kind="auto", rule="rares")
         self.scan([LUFFY], 400, binder_id=rares)

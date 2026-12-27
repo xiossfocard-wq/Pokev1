@@ -1,4 +1,6 @@
 """Catalogue, collection, classeurs et recherches : tout ce qui est a toi."""
+import json
+from datetime import datetime
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -12,7 +14,7 @@ from app.models import (
 )
 from app.notifications import is_configured
 from app.services import (
-    binders, catalog, checker, collection, explore, importer, movers, radar_status, scanner,
+    binders, catalog, checker, collection, explore, ideas, importer, movers, radar_status, scanner,
     wishlist,
 )
 from app.settings_service import load_app_settings
@@ -142,6 +144,15 @@ def _get(db: Session, model, key, label: str):
     return row
 
 
+def _written(body: dict) -> Response:
+    """Pour les reponses de plusieurs milliers de cartes : FastAPI inspecterait
+    chaque valeur, ce qui prend plus de temps que de lire la base."""
+    text = json.dumps(
+        body, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=datetime.isoformat
+    )
+    return Response(text, media_type="application/json")
+
+
 # --------------------------------------------------------------------------
 # Catalogue
 # --------------------------------------------------------------------------
@@ -178,11 +189,11 @@ def explore_catalog(db: Session = Depends(get_db)):
     return explore.overview(db)
 
 
-def _group(db: Session, name: str, cards: List[CatalogCard]) -> dict:
+def _group(db: Session, name: str, cards: List[CatalogCard]) -> Response:
     if not cards:
         raise HTTPException(status_code=404, detail="Aucune carte trouvée.")
     cards.sort(key=catalog.set_order)
-    return {"name": name, "cards": collection.with_ownership(db, cards)}
+    return _written({"name": name, "cards": collection.with_ownership(db, cards)})
 
 
 # Le nom passe en parametre et non dans le chemin : certains contiennent une
@@ -197,10 +208,16 @@ def explore_crew(key: str = Query(min_length=1, max_length=128), db: Session = D
     return _group(db, *explore.crew_cards(db, key))
 
 
+@router.get("/catalog/ideas")
+def get_ideas(budget: float = Query(20.0, gt=0, le=100_000), db: Session = Depends(get_db)):
+    """De belles cartes a ce prix ou moins, parmi celles que tu n'as pas."""
+    return {"sections": ideas.daily(db, budget)}
+
+
 @router.get("/catalog/scan")
 def scan_list(db: Session = Depends(get_db)):
     """Liste compacte de toutes les cartes, pour le scanner."""
-    return scanner.card_list(db)
+    return _written(scanner.card_list(db))
 
 
 @router.post("/scan")
@@ -232,7 +249,7 @@ def get_card(card_id: str, db: Session = Depends(get_db)):
     return {
         **catalog.card_to_dict(card),
         "items": [collection.item_to_dict(i) for i in items],
-        "place": binders.Shelf(db).places().get(card_id) if items else None,
+        "place": binders.place_of(db, card_id) if items else None,
         "versions": collection.with_ownership(db, [c for c in versions if c.id != card.id]),
         "wish": {"id": entry.id, "max_price_eur": entry.max_price_eur} if entry else None,
         "offers": [wishlist.offer_to_dict(l) for l in wishlist.offers_for(db, card)],
@@ -248,17 +265,19 @@ def get_card(card_id: str, db: Session = Depends(get_db)):
 def get_collection(db: Session = Depends(get_db)):
     shelf = binders.Shelf(db)
     summary = collection.summarize(shelf.items)
-    collection.record_value(db, summary)
     places = shelf.places()
-    return {
+    body = {
         "protected": managed_by(db) is not None,
         "summary": summary,
-        "history": collection.value_history(db),
         "movers": movers.movers(shelf.items, load_app_settings(db)["value_alert_percent"]),
         "items": [
             {**collection.item_to_dict(i), "place": places.get(i.card_id)} for i in shelf.items
         ],
     }
+    # En dernier : apres un enregistrement, la session oublie les cartes lues et
+    # les redemanderait une par une.
+    collection.record_value(db, summary)
+    return _written({**body, "history": collection.value_history(db)})
 
 
 @router.post("/collection", status_code=201)
@@ -291,7 +310,7 @@ def export_collection(db: Session = Depends(get_db)):
 def preview_import(body: PreviewIn, db: Session = Depends(get_db)):
     """Lit un fichier et propose une carte par ligne, sans rien enregistrer."""
     try:
-        return importer.preview(db, body.csv)
+        return _written(importer.preview(db, body.csv))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -407,9 +426,9 @@ def get_binder(binder_id: int, db: Session = Depends(get_db)):
     binder = _get(db, Binder, binder_id, "Classeur")
     shelf = binders.Shelf(db)
     slots = shelf.contents(binder)
-    return {
+    return _written({
         **shelf.describe(binder, slots), "slots": slots, "unfiled_count": len(shelf.unfiled()),
-    }
+    })
 
 
 @router.patch("/binders/{binder_id}")
@@ -469,10 +488,12 @@ def fill_binder(binder_id: int, body: FillIn, db: Session = Depends(get_db)):
 
 @router.get("/wishlist")
 def list_wishlist(db: Session = Depends(get_db)):
+    entries = wishlist.load_entries(db)
+    offers = wishlist.offers_by_card(db, [entry.card for entry in entries])
     return {
         "alerts_enabled": is_configured(db),
         "radar": radar_status.read(db),
-        "entries": [wishlist.entry_to_dict(db, e) for e in wishlist.load_entries(db)],
+        "entries": [wishlist.entry_to_dict(entry, offers[entry.card_id]) for entry in entries],
     }
 
 

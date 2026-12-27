@@ -301,6 +301,14 @@ export const fetchCharacter = (name: string) =>
   apiFetch<GroupDetail>(`/api/catalog/explore/character?name=${encodeURIComponent(name)}`);
 export const fetchCrew = (key: string) =>
   apiFetch<GroupDetail>(`/api/catalog/explore/crew?key=${encodeURIComponent(key)}`);
+/** `yours` : cartes de ce personnage que tu as déjà. */
+export type Idea = CatalogCard & { yours?: number };
+export interface IdeaSection {
+  key: "mine" | "famous" | "falling" | "rising";
+  cards: Idea[];
+}
+export const fetchIdeas = (budget: string) =>
+  apiFetch<{ sections: IdeaSection[] }>(`/api/catalog/ideas?budget=${budget}`);
 export const characterUrl = (name: string) => `/personnages/fiche?nom=${encodeURIComponent(name)}`;
 export const searchCatalog = (q: string) =>
   apiFetch<CatalogCard[]>(`/api/catalog/search?q=${encodeURIComponent(q)}`);

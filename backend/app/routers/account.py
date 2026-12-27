@@ -93,7 +93,7 @@ def test_alerts(db: Session = Depends(get_db)):
 
 @router.get("/old-app", dependencies=private)
 def old_app_status(db: Session = Depends(get_db)):
-    return {"imported_at": old_app.imported_at(db)}
+    return old_app.last_import(db)
 
 
 @router.post("/old-app", dependencies=private)
