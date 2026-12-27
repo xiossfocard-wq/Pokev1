@@ -12,6 +12,8 @@ const CARD_WIDTH = 135;
 
 export type Mark = "found" | "doubt";
 
+const NONE: [number, string][] = [];
+
 /** Partie visible de la source, en pixels de la source. */
 interface Area { x: number; y: number; width: number; height: number }
 
@@ -33,17 +35,30 @@ function visible(width: number, height: number, ratio: number, zoom: number, dx 
   return { x: (width - w) / 2 - dx * w, y: (height - h) / 2 - dy * h, width: w, height: h };
 }
 
+interface Place { zoom: number; dx: number; dy: number }
+
+/** Le cadrage `at`, corrigé pour amener dans le cadre la carte trouvée en `quad`. */
+function centred(at: Place, quad: number[], image: { width: number; height: number }, layout: Layout): Place {
+  const [guide] = guides(layout.cols, layout.rows, image.width, image.height, layout.fill);
+  const change = (guide[2] - guide[0]) / Math.hypot(quad[2] - quad[0], quad[3] - quad[1]);
+  const x = (quad[0] + quad[2] + quad[4] + quad[6]) / 4 / image.width - 0.5;
+  const y = (quad[1] + quad[3] + quad[5] + quad[7]) / 4 / image.height - 0.5;
+  return { zoom: at.zoom * change, dx: change * (at.dx - x), dy: change * (at.dy - y) };
+}
+
 /**
  * Le viseur : caméra, ou photo déplaçable au doigt, sous le même cadre.
  * Lit en continu et rend chaque lecture à `onReading`.
  */
-export default function Viewfinder({ reader, layout, zoom = 1, todo, paused = false, mark, onReading, children }: {
+export default function Viewfinder({ reader, layout, zoom = 1, todo, known = NONE, paused = false, mark, onReading, children }: {
   reader: CardReader;
   layout: Layout;
   /** Agrandissement de la caméra : permet de rester à une distance où elle fait le point. */
   zoom?: number;
   /** Emplacements encore à lire. */
   todo: number[];
+  /** Cartes déjà lues sur cette page : elles aident à trouver les autres. */
+  known?: [number, string][];
   paused?: boolean;
   mark?: (pocket: number) => Mark | undefined;
   /** `still` : lue sur une photo, il n'y aura pas de seconde lecture. */
@@ -51,7 +66,8 @@ export default function Viewfinder({ reader, layout, zoom = 1, todo, paused = fa
   children?: ReactNode;
 }) {
   const [photo, setPhoto] = useState<{ url: string; image: HTMLImageElement } | null>(null);
-  const [place, setPlace] = useState({ zoom: 1, dx: 0, dy: 0 });
+  const [place, setPlace] = useState<Place>({ zoom: 1, dx: 0, dy: 0 });
+  const [search, setSearch] = useState<"on" | "found" | "lost">("on");
   const camera = useCamera(!photo && !paused);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -71,35 +87,59 @@ export default function Viewfinder({ reader, layout, zoom = 1, todo, paused = fa
     };
   }, [layout]);
 
-  const live = useRef({ todo, onReading, place });
-  live.current = { todo, onReading, place };
+  const live = useRef({ todo, known, onReading, place });
+  live.current = { todo, known, onReading, place };
   const { state, read } = reader;
 
   useEffect(() => {
     if (state !== "ready" || paused || (!photo && camera.state !== "on")) return;
     let running = true;
     const surface = (canvas.current ??= document.createElement("canvas"));
-    let last = "";
-    (async () => {
-      while (running) {
-        await new Promise((next) => (photo ? setTimeout(next, 120) : requestAnimationFrame(next)));
+
+    /** Lit ce que montre le cadre maintenant. */
+    async function look(attempt: number | null) {
+      const { todo: wanted, known: landmarks, place: at } = live.current;
+      const source = photo?.image ?? camera.video.current;
+      const width = photo ? photo.image.naturalWidth : camera.video.current?.videoWidth ?? 0;
+      const height = photo ? photo.image.naturalHeight : camera.video.current?.videoHeight ?? 0;
+      if (!source || !width || !height || !wanted.length) return null;
+      const area = photo ? visible(width, height, ratio, at.zoom, at.dx, at.dy) : visible(width, height, ratio, zoom);
+      const image = grab(source, area, layout, surface);
+      if (!image) return null;
+      const size = { width: image.width, height: image.height };
+      return read({ image, layout, todo: wanted, known: landmarks, attempt }, (pocket, lecture) => {
         if (!running) return;
-        const { todo: wanted, place: at } = live.current;
-        const source = photo?.image ?? camera.video.current;
-        const width = photo ? photo.image.naturalWidth : camera.video.current?.videoWidth ?? 0;
-        const height = photo ? photo.image.naturalHeight : camera.video.current?.videoHeight ?? 0;
-        if (!source || !width || !height || !wanted.length) continue;
-        if (photo) {
-          // Une photo ne change pas : on ne relit que si le cadrage a bougé.
-          const now = `${at.zoom} ${at.dx} ${at.dy}`;
-          if (now === last) continue;
-          last = now;
-        }
-        const area = photo ? visible(width, height, ratio, at.zoom, at.dx, at.dy) : visible(width, height, ratio, zoom);
-        const image = grab(source, area, layout, surface);
-        if (image) await read(image, layout, wanted, (pocket, lecture) => running && live.current.onReading(pocket, lecture, !!photo));
+        // Carte trouvée ailleurs que dans le cadre : la photo vient s'y placer.
+        if (attempt && layout.cols * layout.rows === 1 && lecture?.sure && live.current.place === at)
+          setPlace(centred(at, lecture.quad, size, layout));
+        live.current.onReading(pocket, lecture, !!photo);
+      });
+    }
+
+    const pause = (ms: number) => new Promise((next) => setTimeout(next, ms));
+    async function follow() {
+      while (running) {
+        await pause(40);
+        if (running) await look(null);
       }
-    })();
+    }
+    async function study() {
+      // Une photo ne change pas : on ne la relit que si son cadrage a bougé.
+      while (running) {
+        const { place: at } = live.current;
+        setSearch("on");
+        let result = null;
+        for (let attempt = 0; running && live.current.place === at; attempt++) {
+          result = await look(attempt);
+          if (!result?.more) break;
+        }
+        if (!running) return;
+        if (result) setSearch(result.hit ? "found" : "lost");
+        const seen = result?.hit ? live.current.place : at;
+        while (running && live.current.place === seen) await pause(120);
+      }
+    }
+    photo ? study() : follow();
     return () => {
       running = false;
     };
@@ -136,7 +176,7 @@ export default function Viewfinder({ reader, layout, zoom = 1, todo, paused = fa
       return { ...at, ...zoomed(at, at.zoom * grown) };
     });
   }
-  const zoomed = (at: typeof place, wanted: number) => {
+  const zoomed = (at: Place, wanted: number) => {
     const next = Math.min(8, Math.max(0.5, wanted)), change = next / at.zoom;
     return { zoom: next, dx: at.dx * change, dy: at.dy * change };
   };
@@ -156,7 +196,7 @@ export default function Viewfinder({ reader, layout, zoom = 1, todo, paused = fa
   const blocked = !photo && (camera.state === "refused" || camera.state === "absent");
   return (
     <div
-      className="relative mx-auto max-w-full touch-none select-none overflow-hidden rounded-lg border-2 border-sea-deep bg-sea-deep"
+      className="relative mx-auto max-w-full shrink-0 touch-none select-none overflow-hidden rounded-lg border-2 border-sea-deep bg-sea-deep"
       style={{ aspectRatio: ratio, width: `calc(var(--viewfinder, 56dvh) * ${ratio})` }}
       onPointerDown={(e) => {
         if (!photo || (e.target as Element).closest("button")) return;
@@ -174,7 +214,7 @@ export default function Viewfinder({ reader, layout, zoom = 1, todo, paused = fa
           src={photo.url}
           alt="Ta photo"
           draggable={false}
-          className="absolute inset-0 h-full w-full max-w-none object-cover"
+          className="absolute inset-0 h-full w-full max-w-none object-cover transition-transform duration-200 ease-out"
           style={{ transform: `translate(${100 * place.dx}%, ${100 * place.dy}%) scale(${place.zoom})` }}
         />
       ) : (
@@ -246,8 +286,10 @@ export default function Viewfinder({ reader, layout, zoom = 1, todo, paused = fa
         <p role="status" className="pointer-events-none absolute inset-x-0 bottom-2 mx-auto w-fit max-w-[92%] rounded-full bg-sea-deep/85 px-3 py-1 text-center text-[13px] text-sail">
           {state === "loading" ? "Préparation du scanner…"
             : state === "failed" ? reader.error ?? "Le scanner n'a pas pu se préparer. Recharge la page."
-            : photo ? "Déplace et agrandis la photo dans le cadre"
-            : camera.state === "starting" ? "Ouverture de la caméra…"
+            : photo && search === "on" ? "Lecture de la photo…"
+            : photo && search === "lost" ? "Rien lu : place la photo dans le cadre, avec deux doigts"
+            : photo && frames.length === 1 ? "Carte trouvée"
+            : !photo && camera.state === "starting" ? "Ouverture de la caméra…"
             : children}
         </p>
       )}

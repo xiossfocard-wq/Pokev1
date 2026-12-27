@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import CardSheet from "@/components/CardSheet";
 import { CardImage, CountBadge } from "@/components/CardTile";
 import Icon from "@/components/Icon";
-import { Button } from "@/components/ui";
+import { Button, Switch } from "@/components/ui";
 import { cardRef, VERSION_LABELS, type CatalogCard } from "@/lib/collection";
 import { eur, plural } from "@/lib/format";
 import { likeliest, type CardReader, type Lecture } from "@/lib/scanner";
@@ -89,7 +89,7 @@ export default function SingleScan({ reader }: { reader: CardReader }) {
 
   return (
     // La carte lue doit tenir sous le viseur, sans défiler.
-    <div className="space-y-3 [--viewfinder:clamp(240px,calc(100dvh-390px),56dvh)] md:flex md:items-start md:justify-center md:gap-6 md:space-y-0 md:[--viewfinder:70dvh]">
+    <div className="space-y-3 [--viewfinder:clamp(240px,calc(100dvh-390px),56dvh)] md:flex md:items-start md:justify-center md:gap-8 md:space-y-0 md:[--viewfinder:70dvh]">
       <Viewfinder
         reader={reader}
         layout={LAYOUT}
@@ -102,7 +102,7 @@ export default function SingleScan({ reader }: { reader: CardReader }) {
         Une carte dans le cadre, à plat, sans reflet
       </Viewfinder>
 
-      <div className="mx-auto max-w-lg space-y-3 md:mx-0 md:w-96">
+      <div className="mx-auto max-w-lg space-y-3 md:mx-0 md:w-96 md:flex-1">
         {card && now && (
           <section aria-live="polite" className="space-y-3 rounded-lg border border-line-strong bg-card p-3">
             <div className="flex gap-3">
@@ -164,19 +164,12 @@ export default function SingleScan({ reader }: { reader: CardReader }) {
           </section>
         )}
 
-        <label className="flex min-h-11 items-center justify-between gap-3 text-[15px] text-ink">
-          <span>
-            <span className="font-bold">Ajout automatique</span>
-            <span className="block text-[13px] leading-tight text-ink-soft">Chaque carte reconnue entre dans ta collection</span>
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={auto}
-            onChange={(e) => setAuto(e.target.checked)}
-            className="h-6 w-6 shrink-0 accent-[#23633A]"
-          />
-        </label>
+        <Switch
+          label="Ajout automatique"
+          hint="Chaque carte reconnue entre dans ta collection"
+          checked={auto}
+          onChange={setAuto}
+        />
 
         {seen.length > 1 && cards && (
           <section>

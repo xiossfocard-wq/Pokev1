@@ -54,6 +54,7 @@ export default function PageScan({ reader, target }: {
     [size]
   );
   const todo = cells.flatMap((cell, pocket) => (cell ? [] : [pocket]));
+  const seen = cells.flatMap((cell, pocket): [number, string][] => (cell ? [[pocket, cell.id]] : []));
   const read = cells.length - todo.length;
 
   function clear(next: Size = size) {
@@ -261,12 +262,13 @@ export default function PageScan({ reader, target }: {
         reader={reader}
         layout={layout}
         todo={todo}
+        known={seen}
         mark={(pocket) => (cells[pocket] ? "found" : undefined)}
         onReading={onReading}
       >
         {saved ? "Page enregistrée. Tourne la page"
           : read === 0 ? "Cadre toute la page, bien droite"
-          : `${read} sur ${cells.length} : garde le cadre`}
+          : `${read} ${read > 1 ? "cartes lues" : "carte lue"} sur ${cells.length}`}
       </Viewfinder>
       <div className="mx-auto max-w-lg space-y-3">
         <div className="flex gap-2">

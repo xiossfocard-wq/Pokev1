@@ -50,6 +50,10 @@ body {
 }
 .live-dot { animation: breathe 2.4s ease-out infinite; }
 
+/* N'apparaît que si l'attente dure : sinon l'écran clignoterait. */
+@keyframes appear { from { opacity: 0; } }
+.waking { animation: appear 0.3s 0.5s backwards; }
+
 * {
   scrollbar-width: thin;
   scrollbar-color: #a58a57 transparent;
@@ -64,6 +68,32 @@ body {
   }
   html { scroll-behavior: auto; }
 }
+
+/* --- Interrupteur (composant Switch) --- */
+.switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 48px;
+  height: 28px;
+  border: 1px solid #a58a57;
+  border-radius: 999px;
+  background: #ddca9f;
+  transition: background-color 0.15s;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  inset: 2px auto auto 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fbf4e0;
+  box-shadow: 0 1px 3px rgba(42, 26, 13, 0.5);
+  transition: transform 0.15s;
+}
+.switch:checked { border-color: #23633a; background: #23633a; }
+.switch:checked::before { transform: translateX(20px); }
 
 /* --- Avis de recherche ---
    La pièce maîtresse : papier jauni, double filet, bords assombris. Sert à la

@@ -4,8 +4,7 @@ import { apiFetch } from "./api";
 import { quickAdd, send, type CatalogCard, type Version } from "./collection";
 import { readCopy, writeCopy } from "./copies";
 import { errorText } from "./format";
-import type { FromWorker, Known, Layout, Lecture, ToWorker } from "./scan.worker";
-import type { Pixels } from "./vision";
+import type { FromWorker, Known, Layout, Lecture, Task, ToWorker } from "./scan.worker";
 
 export type { Layout, Lecture };
 
@@ -55,6 +54,8 @@ export const saveScan = (
   });
 
 type OnPocket = (pocket: number, lecture: Lecture | null) => void;
+/** `hit` : une carte au moins est bien là. `more` : la photo mérite un autre essai. */
+type ReadResult = { hit: boolean; more: boolean };
 
 const SETTLED_MS = 4000;
 
@@ -68,7 +69,7 @@ export function useReader() {
   const worker = useRef<Worker | null>(null);
   const images = useRef("");
   // Une image à la fois : la suivante n'est prise qu'une fois celle-ci lue.
-  const current = useRef<{ id: number; onPocket: OnPocket; done: () => void } | null>(null);
+  const current = useRef<{ id: number; onPocket: OnPocket; done: (result: ReadResult) => void } | null>(null);
   const count = useRef(0);
   // Un ajout après l'autre : deux à la fois créeraient deux lots.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -115,7 +116,7 @@ export function useReader() {
         else {
           const { done } = current.current;
           current.current = null;
-          done();
+          done(data);
         }
       }
     };
@@ -138,12 +139,12 @@ export function useReader() {
   }, [refresh, use]);
 
   const read = useCallback(
-    (image: Pixels, layout: Layout, todo: number[], onPocket: OnPocket) =>
-      new Promise<void>((done) => {
+    (task: Task, onPocket: OnPocket) =>
+      new Promise<ReadResult>((done) => {
         const id = ++count.current;
         current.current = { id, onPocket, done };
-        const message: ToWorker = { type: "read", id, image, layout, todo };
-        worker.current?.postMessage(message, [image.data.buffer as ArrayBuffer]);
+        const message: ToWorker = { type: "read", id, ...task };
+        worker.current?.postMessage(message, [task.image.data.buffer as ArrayBuffer]);
       }),
     []
   );

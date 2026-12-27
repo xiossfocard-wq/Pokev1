@@ -63,6 +63,60 @@ export function Select<T extends string>({
   );
 }
 
+/** Tri réduit à une icône : la vraie liste, invisible, est posée dessus. */
+export function SortButton<T extends string>({ value, options, onChange }: {
+  value: T;
+  /** Le premier est le tri d'origine. */
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  const custom = value !== options[0].value;
+  return (
+    <span
+      className={`relative flex h-9 w-11 shrink-0 items-center justify-center rounded-full border focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-sea ${
+        custom ? "border-sea bg-sea text-sail" : "border-line-strong bg-card text-ink"
+      }`}
+    >
+      <Icon name="sort" className="h-4 w-4" />
+      <select
+        value={value}
+        aria-label="Trier"
+        title={options.find((o) => o.value === value)?.label}
+        onChange={(e) => onChange(e.target.value as T)}
+        className="absolute inset-0 -my-1 cursor-pointer text-base opacity-0"
+      >
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </span>
+  );
+}
+
+/** Oui ou non, avec son explication. */
+export function Switch({ checked, onChange, label, hint, disabled }: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  hint?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <label className={`flex min-h-11 items-center justify-between gap-4 text-[15px] text-ink ${disabled ? "opacity-50" : "cursor-pointer"}`}>
+      <span className="min-w-0">
+        <span className="font-bold">{label}</span>
+        {hint && <span className="block text-[13px] leading-snug text-ink-soft">{hint}</span>}
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className="switch"
+      />
+    </label>
+  );
+}
+
 /** Choix exclusif en pastilles, défilable au doigt s'il déborde. */
 export function Chips<T extends string>({
   value,
@@ -143,13 +197,24 @@ export function EmptyState({ title, children, actions }: { title: string; childr
   );
 }
 
-/** Première visite, serveur endormi : on explique l'attente. */
+/** Première visite, serveur endormi : on explique l'attente si elle dure. */
 export function Waking() {
   return (
-    <div className="py-14 text-center" role="status">
+    <div className="waking py-14 text-center" role="status">
       <span className="live-dot mx-auto block h-2.5 w-2.5 rounded-full bg-good" />
       <p className="mt-4 text-[15px] text-ink-soft">Chargement. Le serveur peut mettre une minute à se réveiller.</p>
     </div>
+  );
+}
+
+/** Bloc titré d'un écran de réglages. */
+export function Section({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="rounded-lg border border-line-strong bg-card p-4">
+      <h2 className="font-display text-lg text-ink">{title}</h2>
+      {intro && <p className="mt-0.5 text-[15px] leading-relaxed text-ink-soft">{intro}</p>}
+      <div className="mt-3 flex flex-col gap-4">{children}</div>
+    </section>
   );
 }
 

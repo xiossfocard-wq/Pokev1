@@ -2,8 +2,10 @@
  * Lecture des cartes hors de l'écran : comparer une photo à cinq mille cartes
  * prend un dixième de seconde ou plus, la caméra ne doit pas saccader.
  */
+import { CameraAim, photoPlan } from "./aim";
 import {
-  CardIndex, describe, FORMAT, guides, LENGTH, pack, PACKED, readFile, readPage, type Pixels, type Reading,
+  CardIndex, describe, FORMAT, guides, LENGTH, pack, PACKED, readFile, readPage, shifted,
+  type Pixels, type Reading,
 } from "./vision";
 
 /** Une carte du catalogue, vue du scanner. */
@@ -24,15 +26,28 @@ export interface Layout {
 /** Comme `Reading`, mais avec les identifiants des cartes. */
 export type Lecture = Omit<Reading, "cards" | "others"> & { cards: string[]; others: string[] };
 
+/** Ce qu'il y a à lire dans une image. */
+export interface Task {
+  image: Pixels;
+  layout: Layout;
+  /** Emplacements encore à lire. */
+  todo: number[];
+  /** Cartes déjà lues sur cette page : [emplacement, identifiant]. */
+  known: [number, string][];
+  /** Photo : numéro de l'essai au même cadrage. `null` pour la caméra. */
+  attempt: number | null;
+}
+
 export type ToWorker =
   | { type: "load"; cards: Known[] }
-  | { type: "read"; id: number; image: Pixels; layout: Layout; todo: number[] };
+  | ({ type: "read"; id: number } & Task);
 
 export type FromWorker =
   | { type: "ready" }
   | { type: "failed" }
   | { type: "pocket"; id: number; pocket: number; lecture: Lecture | null }
-  | { type: "done"; id: number };
+  /** `more` : un autre essai sur la même photo peut encore donner quelque chose. */
+  | { type: "done"; id: number; hit: boolean; more: boolean };
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<ToWorker>) => void) | null;
@@ -110,21 +125,33 @@ async function learn(missing: Known[], into: CardIndex, order: Known[]) {
   }));
 }
 
-function read(id: number, image: Pixels, { cols, rows, fill }: Layout, todo: number[]) {
+const aim = new CameraAim();
+
+function read({ id, image, layout: { cols, rows, fill }, todo, known, attempt }: Task & { id: number }) {
+  const single = cols * rows === 1;
+  const { start, more, ...options } = attempt === null ? aim.next(single) : photoPlan(single, attempt);
+  let hit = false;
   if (index) {
-    const frames = guides(cols, rows, image.width, image.height, fill);
-    const name = (rank: number) => cards[rank].id;
-    for (const { pocket, reading } of readPage(index, image, frames, todo, (rank) => cards[rank].code))
-      scope.postMessage({
+    const frames = shifted(guides(cols, rows, image.width, image.height, fill), image, start);
+    const landmarks = known
+      .map(([pocket, card]): [number, number] => [pocket, cards.findIndex((other) => other.id === card)])
+      .filter(([, at]) => at >= 0);
+    const name = (at: number) => cards[at].id;
+    hit = readPage(
+      index, image, frames, todo, (at) => cards[at].code,
+      (pocket, reading) => scope.postMessage({
         type: "pocket", id, pocket,
         lecture: reading && { ...reading, cards: reading.cards.map(name), others: reading.others.map(name) },
-      });
+      }),
+      { ...options, known: new Map(landmarks) }
+    );
   }
-  scope.postMessage({ type: "done", id });
+  if (attempt === null) aim.saw(hit, start);
+  scope.postMessage({ type: "done", id, hit, more: more && !hit });
 }
 
 scope.onmessage = ({ data }) => {
-  if (data.type === "read") read(data.id, data.image, data.layout, data.todo);
+  if (data.type === "read") read(data);
   else load(data.cards).catch(() => {
     file = null;
     scope.postMessage({ type: "failed" });

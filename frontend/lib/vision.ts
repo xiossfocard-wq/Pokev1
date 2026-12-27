@@ -189,6 +189,19 @@ function signs(vector: Float32Array, out: Uint32Array): void {
   }
 }
 
+/** Garde dans `nearest`, pour chaque carte, le plus petit nombre de signes
+ *  différents. Boucle à part : c'est elle qui fait la durée d'une lecture. */
+function closest(all: Uint32Array, word: Uint32Array, nearest: Uint16Array): void {
+  for (let card = 0, o = 0; card < nearest.length; card++) {
+    let different = 0;
+    for (let k = 0; k < WORDS; k++, o++) {
+      const bits = word[k] ^ all[o];
+      different += ONES[bits & 65535] + ONES[bits >>> 16];
+    }
+    if (different < nearest[card]) nearest[card] = different;
+  }
+}
+
 export interface Match {
   /** Rang de la carte dans le catalogue d'empreintes. */
   card: number;
@@ -230,6 +243,13 @@ export function moved(guide: Quad, dx: number, dy: number, scale: number, angle:
     );
   }
   return out;
+}
+
+/** Tous les cadrages de `search` autour de `guide`. */
+function around(guide: Quad, search: Search): Quad[] {
+  return search.scale.flatMap((scale) => search.angle.flatMap((angle) =>
+    search.dx.flatMap((dx) => search.dy.map((dy) => moved(guide, dx, dy, scale, angle)))
+  ));
 }
 
 const SHORTLIST = 60; // cartes gardées après le premier tri
@@ -285,14 +305,10 @@ export class CardIndex {
    * Cherche la carte placée à peu près dans `guide`. Rend les plus
    * ressemblantes, la meilleure d'abord.
    */
-  find(image: Pixels, guide: Quad, search: Search = NEAR, first: Quad[] = []): Match[] {
+  find(image: Pixels, guide: Quad, search: Search = NEAR): Match[] {
     const { count } = this;
     if (!count) return [];
-    const quads = [...first];
-    for (const scale of search.scale)
-      for (const angle of search.angle)
-        for (const dx of search.dx)
-          for (const dy of search.dy) quads.push(moved(guide, dx, dy, scale, angle));
+    const quads = around(guide, search);
 
     // 1. Tri rapide : nombre de signes différents, sur tout le catalogue.
     const vectors = quads.map((quad) => {
@@ -300,19 +316,11 @@ export class CardIndex {
       describe(image, quad, vector);
       return vector;
     });
-    const all = this.signs;
     const nearest = new Uint16Array(count).fill(65535);
     const word = new Uint32Array(WORDS);
     for (const vector of vectors) {
       signs(vector, word);
-      for (let card = 0, o = 0; card < count; card++) {
-        let different = 0;
-        for (let k = 0; k < WORDS; k++, o++) {
-          const bits = word[k] ^ all[o];
-          different += ONES[bits & 65535] + ONES[bits >>> 16];
-        }
-        if (different < nearest[card]) nearest[card] = different;
-      }
+      closest(this.signs, word, nearest);
     }
 
     // 2. Comparaison complète des mieux placées, sur tous les cadrages.
@@ -338,6 +346,19 @@ export class CardIndex {
       }
     }
     return matches.sort((a, b) => b.score - a.score);
+  }
+
+  /** Retrouve dans l'image une carte déjà reconnue : elle seule est comparée. */
+  locate(image: Pixels, guide: Quad, card: number): Match {
+    const vector = new Float32Array(LENGTH);
+    const best: Match = { card, score: -1, quad: guide };
+    for (const quad of around(guide, NEAR)) {
+      describe(image, quad, vector);
+      const score = this.score(card, vector);
+      if (score > best.score) { best.score = score; best.quad = quad; }
+    }
+    this.refine(image, best);
+    return best;
   }
 
   /** Déplace les coins tant que la ressemblance augmente. */
@@ -410,6 +431,18 @@ export function guides(cols: number, rows: number, width: number, height: number
   });
 }
 
+/** Point de départ d'une lecture : grossissement du cadre attendu, puis
+ *  décalage en largeurs de carte. */
+export type Start = readonly [scale: number, dx: number, dy: number];
+
+/** Les cadres d'une image, agrandis et décalés tous ensemble. */
+export function shifted(frames: Quad[], { width, height }: Pixels, [scale, dx, dy]: Start): Quad[] {
+  const card = frames[0][2] - frames[0][0];
+  return frames.map((quad) => quad.map((value, i) =>
+    i % 2 ? height / 2 + (value - height / 2) * scale + dy * card : width / 2 + (value - width / 2) * scale + dx * card
+  ));
+}
+
 /**
  * Transformation (perspective comprise) qui envoie au mieux `from` sur `to`.
  * Une seule carte connue ne dit presque rien de la perspective de la page
@@ -470,6 +503,8 @@ const ALIKE = 0.76;
 // parfois pour une carte (1 sur 150) : l'écran demande deux lectures d'accord.
 const SURE_SCORE = 0.65;
 const SURE_LEAD = 0.07;
+/** Hors du cadre attendu, on essaie beaucoup de cadrages : il faut plus de preuves. */
+export const STRICT_SCORE = 0.7;
 
 export interface Reading {
   /** Cartes possibles, la plus probable d'abord : même illustration, ou presque. */
@@ -486,7 +521,9 @@ export interface Reading {
 }
 
 /** Interprète le résultat d'une recherche. `code` rend le code imprimé. */
-export function read(index: CardIndex, matches: Match[], code: (card: number) => string): Reading | null {
+export function read(
+  index: CardIndex, matches: Match[], code: (card: number) => string, enough = SURE_SCORE
+): Reading | null {
   const top = matches[0];
   if (!top) return null;
   const alike = (match: Match) =>
@@ -498,7 +535,7 @@ export function read(index: CardIndex, matches: Match[], code: (card: number) =>
     scores: same.map((match) => match.score),
     score: top.score,
     lead,
-    sure: top.score >= SURE_SCORE && lead >= SURE_LEAD,
+    sure: top.score >= enough && lead >= SURE_LEAD,
     quad: top.quad,
     others: others.slice(0, 8).map((match) => match.card),
   };
@@ -507,33 +544,57 @@ export function read(index: CardIndex, matches: Match[], code: (card: number) =>
 const CAUTION = 0.01;
 const TIGHT: Search = { dx: [-0.04, 0, 0.04], dy: [-0.05, 0, 0.05], scale: [0.96, 1.03], angle: [-0.03, 0.03] };
 
+export interface PageOptions {
+  /** Cartes déjà lues, par pochette : elles servent de repères. */
+  known?: Map<number, number>;
+  /** Première pochette essayée, en partant du milieu de la page. */
+  from?: number;
+  /** Pochettes sans carte avant d'abandonner, si aucune n'a rien donné. */
+  patience?: number;
+  /** Ressemblance exigée pour se dire sûr. */
+  enough?: number;
+}
+
+const LANDMARKS = 3;
+
 /**
- * Lit toutes les cartes d'une page. `todo` : pochettes à chercher. Rend
- * chaque lecture dès qu'elle est connue. Les cartes déjà reconnues donnent la
- * position exacte de la page, donc celle des pochettes difficiles.
+ * Lit les cartes d'une page. `todo` : pochettes à chercher. Chaque lecture
+ * est rendue à `onReading` dès qu'elle est connue. Les cartes reconnues
+ * donnent la position exacte de la page, donc celle des pochettes difficiles.
+ * Rend vrai si au moins une carte, nouvelle ou déjà lue, est bien là.
  */
-export function* readPage(
-  index: CardIndex, image: Pixels, frames: Quad[], todo: number[], code: (card: number) => string
-): Generator<{ pocket: number; reading: Reading | null }> {
+export function readPage(
+  index: CardIndex, image: Pixels, frames: Quad[], todo: number[], code: (card: number) => string,
+  onReading: (pocket: number, reading: Reading | null) => void,
+  { known = new Map(), from = 0, patience = Infinity, enough }: PageOptions = {}
+): boolean {
   const middle = (frames.length - 1) / 2;
-  const order = [...todo].sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+  const inwards = (pockets: number[]) => [...pockets].sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
   const found = new Map<number, Quad>();
-  const weak: number[] = [];
-  const page = () => {
-    const known = Array.from(found.keys());
-    return fit(known.map((pocket) => frames[pocket]), known.map((pocket) => found.get(pocket)!), CAUTION);
+  const place = (pocket: number) => {
+    const pockets = Array.from(found.keys());
+    if (!pockets.length) return frames[pocket];
+    return fit(pockets.map((p) => frames[p]), pockets.map((p) => found.get(p)!), CAUTION)(frames[pocket]);
   };
+  for (const pocket of inwards(Array.from(known.keys())).slice(0, LANDMARKS)) {
+    const { score, quad } = index.locate(image, place(pocket), known.get(pocket)!);
+    if (score >= SURE_SCORE) found.set(pocket, quad);
+  }
+
+  const order = inwards(todo);
+  order.push(...order.splice(0, from % (order.length || 1)));
+  const weak: number[] = [];
   for (const pocket of order) {
-    const expected = found.size ? page()(frames[pocket]) : frames[pocket];
-    const reading = read(index, index.find(image, expected, NEAR), code);
+    if (!found.size && weak.length >= patience) break;
+    const reading = read(index, index.find(image, place(pocket), NEAR), code, enough);
     if (reading?.sure) found.set(pocket, reading.quad);
     else if (frames.length > 1) weak.push(pocket);
-    yield { pocket, reading };
+    onReading(pocket, reading);
   }
-  if (!found.size) return;
-  const place = page();
+  if (!found.size) return false;
   for (const pocket of weak) {
-    const reading = read(index, index.find(image, place(frames[pocket]), TIGHT), code);
-    if (reading?.sure) yield { pocket, reading };
+    const reading = read(index, index.find(image, place(pocket), TIGHT), code, enough);
+    if (reading?.sure) onReading(pocket, reading);
   }
+  return true;
 }
