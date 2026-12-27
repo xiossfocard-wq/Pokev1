@@ -261,6 +261,7 @@ class RefusalTests(BaseCase):
         self.assertEqual(self.refused().code, "forbidden")
         self.robots.return_value = "unreadable (HTTP 403)"
         self.assertIn("(HTTP 403)", str(self.refused()))
+        self.assertEqual(self.refused().code, "refused")
         self.robots.return_value = None
         self.scraper.session.get = mock.Mock(side_effect=requests.ConnectionError)
         self.assertEqual(self.refused().code, "network")

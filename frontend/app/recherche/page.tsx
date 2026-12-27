@@ -127,7 +127,7 @@ export default function SearchPage() {
             {data && data.entries.length === 0 && (
               <EmptyState title="Quelle carte cherches-tu ?">
                 Touche le cœur d&apos;une carte, ici ou dans le catalogue : elle devient favorite et s&apos;enregistre dans
-                tes recherches. Le radar la guette sur Vinted et te prévient quand elle passe sous ton prix.
+                tes recherches. Berry prépare la recherche Vinted avec ton prix, et t&apos;alerte quand son radar trouve une offre.
               </EmptyState>
             )}
             {data && data.entries.length > 0 && (

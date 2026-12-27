@@ -235,8 +235,7 @@ function HuntSheet({ cards, onClose, onDone }: { cards: CatalogCard[]; onClose: 
           <p className="py-6 text-center text-ink-soft">Aucune à ce prix. Essaie plus haut.</p>
         )}
         <p className="text-sm text-ink-soft">
-          Chacune est cherchée sur Vinted au prix du marché, à tour de rôle : une par passage du radar. Tu peux changer
-          son prix maximum sur sa fiche.
+          Chacune rejoint tes recherches, au prix du marché. Tu peux changer son prix maximum sur sa fiche.
         </p>
         <Button tone="primary" className="w-full" disabled={busy || chosen.length === 0} onClick={save}>
           {busy ? "Un instant…" : `Chercher ${plural(chosen.length, "carte")}${total > 0 ? `, ${eurShort(total)} en tout` : ""}`}

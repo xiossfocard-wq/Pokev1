@@ -20,7 +20,7 @@ export default function RadarNote({ status }: { status: RadarStatus }) {
       <p className="text-[13px] text-ink-soft">
         {status.at && `Essai ${when(status.at)}. `}
         {status.ok_at ? `Dernier passage réussi ${when(status.ok_at)}. ` : ""}
-        En attendant, chaque carte a un lien qui ouvre Vinted avec la recherche déjà remplie.
+        Pas d&apos;alerte automatique tant que Vinted refuse. Sur ton téléphone, les liens Vinted marchent.
       </p>
     </div>
   );

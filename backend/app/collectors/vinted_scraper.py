@@ -163,6 +163,8 @@ class VintedScraper:
         if refusal == "forbidden":
             # Pas contournable depuis la config de ce scraper, par choix.
             raise VintedUnavailable("forbidden", "Vinted interdit cette page aux robots : le radar ne la lit pas.")
+        if refusal in ("unreadable (HTTP 403)", "unreadable (HTTP 429)"):
+            raise VintedUnavailable("refused", f"Vinted refuse les demandes du serveur ({refusal[12:-1]}).")
         if refusal:
             raise VintedUnavailable("unreadable", f"Vinted ne répond pas au serveur ({refusal[12:-1]}).")
 

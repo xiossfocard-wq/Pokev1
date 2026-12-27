@@ -21,6 +21,7 @@ import PageHeader from "@/components/PageHeader";
 import ListingCard from "@/components/ListingCard";
 import RadarNote from "@/components/RadarNote";
 import { SEARCH_SECTIONS } from "@/components/Sections";
+import VintedRound from "@/components/VintedRound";
 import StatStrip from "@/components/StatStrip";
 import { Button, ErrorNote, SearchInput } from "@/components/ui";
 import { vintedSearch } from "@/lib/collection";
@@ -169,6 +170,10 @@ export default function DashboardPage() {
     setSearchResults(replace);
   }, []);
 
+  // Vinted refuse le serveur : la recherche s'ouvre sur l'appareil, au lieu
+  // d'une collecte de plusieurs minutes qui échouera.
+  const blocked = status !== null && (!status.enabled || status.ok === false);
+
   const shown = useMemo(() => applyFilters(listings, filters), [listings, filters]);
 
   return (
@@ -177,7 +182,8 @@ export default function DashboardPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            runSearch(searchInput);
+            if (blocked) window.open(vintedSearch(searchInput.trim()), "_blank", "noopener");
+            else runSearch(searchInput);
           }}
           className="flex gap-2"
         >
@@ -198,7 +204,7 @@ export default function DashboardPage() {
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">{status && <RadarNote status={status} />}</div>
           <Button onClick={handleCheckNow} disabled={checking} title="Chercher de nouvelles annonces sur Vinted maintenant">
-            {checking ? "En chasse…" : "Lancer"}
+            {checking ? "En chasse…" : blocked ? "Réessayer" : "Lancer"}
           </Button>
           <Link
             href="/settings"
@@ -216,7 +222,19 @@ export default function DashboardPage() {
               <Button onClick={clearSearch}>Retour au radar</Button>
             </div>
 
-            {searchError && <ErrorNote>{searchError}</ErrorNote>}
+            {searchError && (
+              <>
+                <ErrorNote>{searchError}</ErrorNote>
+                <a
+                  href={vintedSearch(searchQuery)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center gap-1.5 font-bold text-sea hover:underline"
+                >
+                  Chercher toi-même sur Vinted <Icon name="out" className="h-4 w-4" />
+                </a>
+              </>
+            )}
 
             {searching && (
               <div role="status" className="rounded-lg border border-dashed border-line-strong px-4 py-10 text-center">
@@ -253,17 +271,22 @@ export default function DashboardPage() {
           </section>
         ) : (
           <>
-            <StatStrip listings={listings} catalog={catalog} dealThreshold={dealThreshold} loading={loading} />
-            <FilterChips value={filters} onChange={setFilters} />
-            <ListingList
-              listings={shown}
-              total={listings.length}
-              loading={loading}
-              sortBy={sortBy}
-              order={order}
-              onSortChange={(f, o) => { setSortBy(f); setOrder(o); }}
-              onListingChanged={handleListingChanged}
-            />
+            {blocked && <VintedRound />}
+            {(!blocked || listings.length > 0) && (
+              <>
+                <StatStrip listings={listings} catalog={catalog} dealThreshold={dealThreshold} loading={loading} />
+                <FilterChips value={filters} onChange={setFilters} />
+                <ListingList
+                  listings={shown}
+                  total={listings.length}
+                  loading={loading}
+                  sortBy={sortBy}
+                  order={order}
+                  onSortChange={(f, o) => { setSortBy(f); setOrder(o); }}
+                  onListingChanged={handleListingChanged}
+                />
+              </>
+            )}
           </>
         )}
 
