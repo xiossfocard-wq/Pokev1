@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ACCESS_REQUIRED_EVENT, hasAccessCode, saveAccessCode } from "@/lib/api";
 import { Button, ErrorNote, Field, inputClass, Sheet } from "./ui";
 
-/** Demande le code d'accès quand le serveur le réclame (ACCESS_CODE). */
+/** Demande le code d'accès quand le serveur le réclame. */
 export default function AccessGate() {
   const [open, setOpen] = useState(false);
   const [refused, setRefused] = useState(false);
@@ -31,7 +31,7 @@ export default function AccessGate() {
         className="space-y-4"
       >
         {refused && <ErrorNote>Code refusé. Vérifie les majuscules et les accents.</ErrorNote>}
-        <Field label="Code" hint="Celui défini dans ACCESS_CODE sur le serveur. Retenu sur cet appareil.">
+        <Field label="Code" hint="Celui choisi dans les réglages. Demandé une seule fois sur cet appareil.">
           <input
             type="password"
             autoComplete="current-password"

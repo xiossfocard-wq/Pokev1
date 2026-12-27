@@ -133,8 +133,14 @@ export default function BinderPage() {
         actions={
           binder && (
             <>
-              {binder.kind === "free" && binder.unfiled_count > 0 && (
-                <Button onClick={openFill}>Ranger ({binder.unfiled_count})</Button>
+              {binder.kind === "free" && (
+                <Link
+                  href={`/scanner?classeur=${id}&page=${page + 1}`}
+                  aria-label={`Scanner la page ${page + 1}`}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-soft hover:text-ink"
+                >
+                  <Icon name="camera" />
+                </Link>
               )}
               <button
                 type="button"
@@ -171,6 +177,11 @@ export default function BinderPage() {
                   {binder.value_eur > 0 && `, ${eur(binder.value_eur)}`}
                 </span>
                 {binder.kind === "auto" && <span>Se remplit tout seul</span>}
+                {binder.kind === "free" && binder.unfiled_count > 0 && (
+                  <button type="button" onClick={openFill} className="-my-1 min-h-11 font-bold text-sea hover:underline">
+                    Ranger mes cartes ({binder.unfiled_count})
+                  </button>
+                )}
                 {binder.kind === "set" && binder.set_id && (
                   <Link href={`/series/${encodeURIComponent(binder.set_id)}`} className="py-1 text-sea hover:underline">
                     Ajouter des cartes

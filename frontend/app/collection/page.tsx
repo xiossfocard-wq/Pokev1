@@ -4,7 +4,9 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import CardSheet from "@/components/CardSheet";
 import CardTile, { CardImage, CountBadge, gridClass } from "@/components/CardTile";
+import Icon from "@/components/Icon";
 import ImportSheet from "@/components/ImportSheet";
+import OldAppSheet from "@/components/OldAppSheet";
 import PageHeader from "@/components/PageHeader";
 import { toast } from "@/components/Toaster";
 import ValueChart from "@/components/ValueChart";
@@ -43,6 +45,7 @@ export default function CollectionPage() {
   const [open, setOpen] = useState<Card | null>(null);
   const [sales, setSales] = useState<Sales | null>(null);
   const [importing, setImporting] = useState<File | null>(null);
+  const [recovering, setRecovering] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
@@ -96,13 +99,27 @@ export default function CollectionPage() {
 
   const summary = data?.summary;
   const empty = data !== null && data.items.length === 0 && view !== "sold";
-  const importButton = (
-    <Button onClick={() => file.current?.click()}>Importer un fichier</Button>
+  const importButtons = (
+    <>
+      <Button onClick={() => file.current?.click()}>Importer un fichier</Button>
+      <Button onClick={() => setRecovering(true)}>Reprendre mon autre app</Button>
+    </>
   );
 
   return (
     <>
-      <PageHeader title="Ma collection">
+      <PageHeader
+        title="Ma collection"
+        actions={
+          <Link
+            href="/settings"
+            aria-label="Réglages"
+            className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-soft hover:text-ink"
+          >
+            <Icon name="settings" />
+          </Link>
+        }
+      >
         {data && data.items.length > 0 && (
           <div className="flex gap-2">
             <SearchInput value={query} onChange={setQuery} placeholder="Dans mes cartes" label="Chercher dans ma collection" />
@@ -157,19 +174,18 @@ export default function CollectionPage() {
             actions={
               <>
                 <Link
-                  href="/recherche"
-                  className="inline-flex min-h-11 items-center rounded-md border border-line-strong bg-card px-4 text-[15px] font-bold text-ink hover:border-sea hover:text-sea"
+                  href="/scanner"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-md bg-sea px-4 text-[15px] font-bold text-sail hover:bg-sea-light"
                 >
-                  Ajouter une carte
+                  <Icon name="camera" /> Scanner mes cartes
                 </Link>
-                {importButton}
+                {importButtons}
               </>
             }
           >
-            Importe le fichier CSV de ton ancienne application, ou tape le code imprimé en bas d&apos;une carte,
-            comme OP05-119. Pour tout un paquet, ouvre son extension
-            dans <Link href="/series" className="font-bold text-sea hover:underline">Extensions</Link> et touche
-            chaque carte que tu as.
+            Le plus rapide : scanner une page de classeur entière. Tu peux aussi importer le fichier CSV d&apos;une autre
+            application, reprendre ton autre app One Piece, ou{" "}
+            <Link href="/recherche" className="font-bold text-sea hover:underline">chercher une carte par son code</Link>.
           </EmptyState>
         )}
 
@@ -225,12 +241,16 @@ export default function CollectionPage() {
           <footer className="space-y-3 border-t border-line pt-5">
             <div className="flex flex-wrap gap-2">
               <Button onClick={save}>Sauvegarder en CSV</Button>
-              {importButton}
+              {importButtons}
             </div>
             <p className="text-xs leading-relaxed text-ink-soft">
               Valeurs estimées d&apos;après la tendance Cardmarket, toutes langues occidentales, ajustée selon l&apos;état.
-              {!data.protected &&
-                " Ta collection est ouverte à quiconque connaît l'adresse du serveur : définis ACCESS_CODE pour la protéger."}
+              {!data.protected && (
+                <>
+                  {" "}Ta collection est ouverte à quiconque connaît l&apos;adresse du site :{" "}
+                  <Link href="/settings" className="font-bold text-sea hover:underline">choisis un code d&apos;accès</Link>.
+                </>
+              )}
             </p>
           </footer>
         )}
@@ -243,6 +263,15 @@ export default function CollectionPage() {
           onClose={() => setImporting(null)}
           onDone={() => {
             setImporting(null);
+            refresh();
+          }}
+        />
+      )}
+      {recovering && (
+        <OldAppSheet
+          onClose={() => setRecovering(false)}
+          onDone={() => {
+            setRecovering(false);
             refresh();
           }}
         />

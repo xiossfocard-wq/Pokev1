@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Alegreya_Sans, Rye } from "next/font/google";
 import AccessGate from "@/components/AccessGate";
 import AppNav from "@/components/AppNav";
+import Bootstrap from "@/components/Bootstrap";
 import Toaster from "@/components/Toaster";
 import "./globals.css";
 
@@ -15,7 +16,7 @@ const body = Alegreya_Sans({
 export const metadata: Metadata = {
   title: "Berry",
   description:
-    "Ta collection de cartes One Piece, tes classeurs, tes recherches et tes ventes, avec un radar des bonnes affaires Vinted.",
+    "Ta collection de cartes One Piece : scanner, classeurs, recherches et ventes, avec un radar des bonnes affaires Vinted.",
   appleWebApp: { capable: true, title: "Berry", statusBarStyle: "black-translucent" },
 };
 
@@ -29,6 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div className="pb-20 md:pb-0 md:pl-[96px]">{children}</div>
         <Toaster />
         <AccessGate />
+        <Bootstrap />
       </body>
     </html>
   );

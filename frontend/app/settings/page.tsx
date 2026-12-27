@@ -2,37 +2,51 @@
 
 import { useEffect, useState } from "react";
 import PageHeader from "@/components/PageHeader";
-import { Button, ErrorNote, inputClass } from "@/components/ui";
+import AccessSection from "@/components/settings/AccessSection";
+import AlertsSection from "@/components/settings/AlertsSection";
+import { toast } from "@/components/Toaster";
+import { Button, ErrorNote, Field, inputClass, Section } from "@/components/ui";
 import { fetchSettings, updateSettings, type AppSettings } from "@/lib/api";
+import { errorText } from "@/lib/format";
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchSettings()
-      .then(setSettings)
-      .catch((err) => setLoadError(err instanceof Error ? err.message : String(err)));
+    fetchSettings().then(setSettings).catch((err) => setError(errorText(err)));
   }, []);
 
-  function set<K extends keyof AppSettings>(key: K, value: AppSettings[K]) {
-    setSettings((s) => (s ? { ...s, [key]: value } : s));
-    setSaved(false);
-    setSaveError(null);
-  }
+  const number = (key: keyof AppSettings, min: number, max: number, step = 1) => (
+    <input
+      type="number"
+      inputMode="decimal"
+      value={settings && Number.isFinite(settings[key]) ? settings[key] : ""}
+      min={min}
+      max={max}
+      step={step}
+      required
+      onChange={(e) => {
+        const value = e.target.valueAsNumber;
+        setSettings((s) => s && { ...s, [key]: value });
+        setDirty(true);
+      }}
+      className={`tabular ${inputClass}`}
+    />
+  );
 
   async function save() {
     if (!settings) return;
     setSaving(true);
-    setSaveError(null);
+    setError(null);
     try {
       setSettings(await updateSettings(settings));
-      setSaved(true);
+      setDirty(false);
+      toast("Réglages enregistrés");
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setSaving(false);
     }
@@ -40,127 +54,55 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Réglages" back={{ href: "/", label: "Retour au radar" }} />
+      <PageHeader title="Réglages" back={{ href: "/collection", label: "Retour à la collection" }} />
 
-      <main className="mx-auto max-w-2xl px-4 pb-16 pt-6">
-        {loadError && (
-          <ErrorNote>Impossible de charger les réglages. [{loadError}]</ErrorNote>
-        )}
+      <main className="mx-auto max-w-2xl space-y-4 px-4 pb-16 pt-5">
+        <AlertsSection />
+        <AccessSection />
 
-        {!settings && !loadError && (
-          <div className="flex flex-col gap-3">
-            <div className="skeleton h-24" />
-            <div className="skeleton h-24" />
-            <div className="skeleton h-40" />
-          </div>
-        )}
-
+        {!settings && !error && <div className="skeleton h-72" />}
         {settings && (
-          <div className="flex flex-col gap-4">
-            <Section title="Ce que tu vois">
-              <Field
-                label="Prix minimum affiché (€)"
-                hint="Les annonces à ce prix ou en dessous sont masquées. Les cartes à 1 € sont presque toujours des lots ou des titres trompeurs. Mettre 0 pour tout revoir."
-                value={settings.min_listing_price}
-                onChange={(v) => set("min_listing_price", v)}
-                min={0}
-                max={100}
-                step={0.5}
-              />
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save();
+            }}
+          >
+            <Section title="Quand me prévenir">
+              <Field label="Une de mes cartes bouge (%)" hint="Alerte quand une de tes cartes monte ou baisse d'autant, à partir de 5 € d'écart.">
+                {number("value_alert_percent", 5, 500)}
+              </Field>
+              <Field label="Bonne affaire : note minimale (sur 100)" hint="Une annonce dont le prix de référence est incertain ne dépasse jamais 60.">
+                {number("deal_score_threshold", 0, 100)}
+              </Field>
             </Section>
 
-            <Section title="Alertes">
-              <Field
-                label="Ma carte prend de la valeur (%)"
-                hint="Une alerte part quand une de tes cartes monte ou baisse d'autant, à partir de 5 € d'écart."
-                value={settings.value_alert_percent}
-                onChange={(v) => set("value_alert_percent", v)}
-                min={5}
-                max={500}
-              />
-              <Field
-                label="Bonne affaire : score minimum (sur 100)"
-                hint="Une notification Telegram ou email part quand une annonce dépasse ce score. Les annonces au prix incertain ne dépassent jamais 60."
-                value={settings.deal_score_threshold}
-                onChange={(v) => set("deal_score_threshold", v)}
-                min={0}
-                max={100}
-              />
-              <Field
-                label="Intervalle de vérification (minutes)"
-                hint="Fréquence des cycles de collecte. Sur l'hébergement gratuit, le serveur s'endort entre deux visites : la fréquence réelle dépend surtout de l'automate de réveil."
-                value={settings.check_interval_minutes}
-                onChange={(v) => set("check_interval_minutes", v)}
-                min={5}
-                max={180}
-              />
-            </Section>
-
-            <Section
-              title="Pondération du score"
-              intro="Les trois valeurs sont ramenées à un total de 100 % ; pas besoin qu'elles somment exactement."
-            >
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Marge" value={settings.margin_weight} onChange={(v) => set("margin_weight", v)} min={0} max={1} step={0.05} />
-                <Field label="Qualité" value={settings.quality_weight} onChange={(v) => set("quality_weight", v)} min={0} max={1} step={0.05} />
-                <Field label="Vendeur" value={settings.seller_weight} onChange={(v) => set("seller_weight", v)} min={0} max={1} step={0.05} />
+            <Section title="Radar">
+              <Field label="Masquer les annonces à ce prix ou moins (€)" hint="Les cartes à 1 € sont presque toujours des lots ou des titres trompeurs. 0 pour tout voir.">
+                {number("min_listing_price", 0, 100, 0.5)}
+              </Field>
+              <Field label="Un passage toutes les (minutes)" hint="Le serveur gratuit s'endort entre deux visites : c'est au mieux cette fréquence.">
+                {number("check_interval_minutes", 5, 180)}
+              </Field>
+              <div>
+                <p className="mb-1 text-[13px] font-bold text-ink-soft">Ce qui compte dans la note</p>
+                <div className="grid grid-cols-3 gap-3">
+                  <Field label="Marge">{number("margin_weight", 0, 1, 0.05)}</Field>
+                  <Field label="État">{number("quality_weight", 0, 1, 0.05)}</Field>
+                  <Field label="Vendeur">{number("seller_weight", 0, 1, 0.05)}</Field>
+                </div>
               </div>
             </Section>
 
-            {saveError && (
-              <ErrorNote>Enregistrement impossible. [{saveError}]</ErrorNote>
-            )}
-
-            <Button tone="primary" onClick={save} disabled={saving}>
-              {saving ? "Enregistrement…" : saved ? "Enregistré ✓" : "Enregistrer"}
+            {error && <ErrorNote>{error}</ErrorNote>}
+            <Button type="submit" tone="primary" className="w-full" disabled={saving || !dirty}>
+              {saving ? "Enregistrement…" : "Enregistrer"}
             </Button>
-          </div>
+          </form>
         )}
+        {!settings && error && <ErrorNote>{error}</ErrorNote>}
       </main>
     </>
-  );
-}
-
-function Section({ title, intro, children }: { title: string; intro?: string; children: React.ReactNode }) {
-  return (
-    <section className="rounded-lg border border-line-strong bg-card p-4">
-      <h2 className="font-display text-lg text-ink">{title}</h2>
-      {intro && <p className="mt-0.5 text-sm text-ink-soft">{intro}</p>}
-      <div className="mt-3 flex flex-col gap-4">{children}</div>
-    </section>
-  );
-}
-
-function Field({
-  label,
-  hint,
-  value,
-  onChange,
-  min,
-  max,
-  step = 1,
-}: {
-  label: string;
-  hint?: string;
-  value: number;
-  onChange: (v: number) => void;
-  min: number;
-  max: number;
-  step?: number;
-}) {
-  return (
-    <label className="block">
-      <span className="mb-1 block font-bold text-ink">{label}</span>
-      {hint && <span className="mb-1.5 block text-sm leading-relaxed text-ink-soft">{hint}</span>}
-      <input
-        type="number"
-        value={value}
-        min={min}
-        max={max}
-        step={step}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className={`tabular ${inputClass}`}
-      />
-    </label>
   );
 }
