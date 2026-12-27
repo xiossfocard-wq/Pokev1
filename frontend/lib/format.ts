@@ -33,6 +33,21 @@ export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count.toLocaleString("fr-FR")} ${count > 1 ? many : one}`;
 }
 
+/** « il y a 12 min », « hier à 18:04 », « le 3 déc. à 9:15 ». L'heure du serveur est en UTC. */
+export function when(iso: string): string {
+  const date = new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(iso) ? iso : `${iso}Z`);
+  const minutes = Math.round((Date.now() - date.getTime()) / 60_000);
+  if (minutes < 1) return "à l'instant";
+  if (minutes < 60) return `il y a ${minutes} min`;
+  if (minutes < 12 * 60) return `il y a ${Math.round(minutes / 60)} h`;
+  const time = date.toLocaleTimeString("fr-FR", { hour: "numeric", minute: "2-digit" });
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  if (date >= midnight) return `à ${time}`;
+  if (date.getTime() >= midnight.getTime() - 86_400_000) return `hier à ${time}`;
+  return `le ${date.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} à ${time}`;
+}
+
 /** Minuscules sans accents, pour filtrer une liste au clavier. */
 export function fold(text: string): string {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

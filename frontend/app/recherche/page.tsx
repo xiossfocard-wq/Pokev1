@@ -1,15 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import CardSheet from "@/components/CardSheet";
-import CardTile, { CardImage, CountBadge, gridClass } from "@/components/CardTile";
+import CardTile, { CardImage, CountBadge, gridClass, WishBadge } from "@/components/CardTile";
 import Icon from "@/components/Icon";
 import OfferRow from "@/components/OfferRow";
 import PageHeader from "@/components/PageHeader";
+import RadarNote from "@/components/RadarNote";
+import { SEARCH_SECTIONS } from "@/components/Sections";
+import { toast } from "@/components/Toaster";
 import { EmptyState, ErrorNote, SearchInput, Waking } from "@/components/ui";
-import { cardRef, fetchWishlist, searchCatalog, type Card, type CatalogCard, type Wish } from "@/lib/collection";
-import { errorText, eur, eurShort, plural } from "@/lib/format";
+import {
+  cardRef, deleteWish, fetchWishlist, searchCatalog, vintedUrl, type Card, type CatalogCard, type Wish,
+} from "@/lib/collection";
+import { errorText, eur, eurShort, plural, when } from "@/lib/format";
 import { useCached } from "@/lib/useCached";
+import { useWindow } from "@/lib/useWindow";
 
 const TYPING_PAUSE_MS = 250;
 
@@ -20,6 +27,12 @@ export default function SearchPage() {
   const [searchError, setSearchError] = useState<string | null>(null);
   const [open, setOpen] = useState<Card | null>(null);
   const [version, setVersion] = useState(0);
+
+  // Lien « Chercher « luffy » parmi les cartes » du catalogue.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (q) setQuery(q);
+  }, []);
 
   const text = query.trim();
   useEffect(() => {
@@ -44,10 +57,26 @@ export default function SearchPage() {
   }, [text, version]);
 
   const searching = text.length >= 2;
+  // Celles qu'on peut acheter tout de suite d'abord, puis les plus récentes.
+  const wishes = useMemo(
+    () => [...(data?.entries ?? [])].sort((a, b) => Number(b.good_offers_count > 0) - Number(a.good_offers_count > 0)),
+    [data]
+  );
+  const { shown, sentinel } = useWindow(wishes, "wishes");
+
+  async function stop(wish: Wish) {
+    try {
+      await deleteWish(wish.id);
+      toast(`Recherche arrêtée : ${wish.card.name}`);
+      refresh();
+    } catch (err) {
+      toast(errorText(err));
+    }
+  }
 
   return (
     <>
-      <PageHeader title="Recherche">
+      <PageHeader title="Recherche" sections={SEARCH_SECTIONS}>
         <SearchInput
           value={query}
           onChange={setQuery}
@@ -77,7 +106,7 @@ export default function SearchPage() {
                   price={card.price_eur === null ? null : eurShort(card.price_eur)}
                   corner={
                     card.owned > 0 ? <CountBadge>{card.owned}</CountBadge>
-                    : card.wished ? <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sea text-sail"><Icon name="heart" className="h-3.5 w-3.5" /></span>
+                    : card.wished ? <WishBadge />
                     : null
                   }
                   onClick={() => setOpen(card)}
@@ -91,23 +120,33 @@ export default function SearchPage() {
             {!data && !error && <Waking />}
             {data && data.entries.length === 0 && (
               <EmptyState title="Quelle carte cherches-tu ?">
-                Trouve-la ci-dessus et touche « Je la cherche » avec ton prix maximum. L&apos;app la guette sur Vinted
+                Trouve-la ci-dessus et touche « Je la cherche » avec ton prix maximum. Le radar la guette sur Vinted
                 et te prévient quand elle passe sous ton prix.
               </EmptyState>
             )}
             {data && data.entries.length > 0 && (
               <section className="space-y-3">
-                <h2 className="font-display text-lg text-ink">Avis de recherche</h2>
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="font-display text-lg text-ink">Avis de recherche</h2>
+                  <span className="tabular text-[13px] text-ink-soft">{plural(wishes.length, "carte")}</span>
+                </div>
+                <RadarNote status={data.radar} />
                 {!data.alerts_enabled && (
-                  <p className="text-xs text-ink-soft">
-                    Alertes coupées : configure Telegram ou l&apos;email sur le serveur pour être prévenu sans ouvrir l&apos;app.
-                  </p>
+                  <Link
+                    href="/settings"
+                    className="flex min-h-11 items-center gap-2.5 rounded-md border border-line-strong bg-card px-3 py-2 text-[15px] text-ink hover:border-sea"
+                  >
+                    <Icon name="bell" className="h-5 w-5 text-sea" />
+                    <span className="min-w-0 flex-1">Active les alertes pour être prévenu sans ouvrir l&apos;app</span>
+                    <Icon name="right" className="h-4 w-4 text-ink-soft" />
+                  </Link>
                 )}
                 <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  {data.entries.map((wish) => (
-                    <WishCard key={wish.id} wish={wish} onOpen={() => setOpen(wish.card)} />
+                  {shown.map((wish) => (
+                    <WishCard key={wish.id} wish={wish} onOpen={() => setOpen(wish.card)} onStop={() => stop(wish)} />
                   ))}
                 </ul>
+                <div ref={sentinel} />
               </section>
             )}
           </>
@@ -128,7 +167,7 @@ export default function SearchPage() {
   );
 }
 
-function WishCard({ wish, onOpen }: { wish: Wish; onOpen: () => void }) {
+function WishCard({ wish, onOpen, onStop }: { wish: Wish; onOpen: () => void; onStop: () => void }) {
   return (
     <li className="poster">
       <button type="button" onClick={onOpen} className="relative flex w-full gap-4 text-left">
@@ -153,13 +192,22 @@ function WishCard({ wish, onOpen }: { wish: Wish; onOpen: () => void }) {
           {wish.offers.slice(0, 2).map((offer) => <OfferRow key={offer.id} offer={offer} ceiling={wish.ceiling_eur} />)}
         </div>
       )}
-      {wish.offers.length === 0 && (
-        <p className="relative mt-3 text-[13px] text-ink-soft">
-          {wish.last_hunted_at
-            ? `Rien trouvé. Dernier passage le ${new Date(`${wish.last_hunted_at}Z`).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}.`
-            : "Premier passage au prochain cycle du radar."}
-        </p>
-      )}
+      <div className="relative mt-2 flex items-center gap-x-4 text-[15px]">
+        <a
+          href={vintedUrl(wish.card, wish.ceiling_eur)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex min-h-11 items-center gap-1.5 font-bold text-sea hover:underline"
+        >
+          Voir sur Vinted <Icon name="out" className="h-4 w-4" />
+        </a>
+        <span className="min-w-0 flex-1 text-[13px] text-ink-soft">
+          {wish.offers.length === 0 && (wish.last_hunted_at ? `Cherchée ${when(wish.last_hunted_at)}` : "Pas encore cherchée")}
+        </span>
+        <button type="button" onClick={onStop} className="min-h-11 text-[13px] text-ink-soft hover:text-bad">
+          Arrêter
+        </button>
+      </div>
     </li>
   );
 }

@@ -102,8 +102,9 @@ export const ACCESS_REQUIRED_EVENT = "berry:access-required";
 
 export const hasAccessCode = () => Boolean(localStorage.getItem(ACCESS_CODE_KEY));
 
-export function saveAccessCode(code: string) {
-  localStorage.setItem(ACCESS_CODE_KEY, code);
+export function saveAccessCode(code: string | null) {
+  if (code === null) localStorage.removeItem(ACCESS_CODE_KEY);
+  else localStorage.setItem(ACCESS_CODE_KEY, code);
 }
 
 export class ApiError extends Error {
@@ -172,6 +173,21 @@ export function updateSettings(update: Partial<AppSettings>): Promise<AppSetting
     body: JSON.stringify(update),
   });
 }
+
+/** Dernier passage du radar sur Vinted, et pourquoi il a échoué le cas échéant. */
+export interface RadarStatus {
+  enabled: boolean;
+  at: string | null;
+  ok: boolean | null;
+  /** Dernier passage réussi. */
+  ok_at: string | null;
+  seen: number;
+  added: number;
+  code: "forbidden" | "unreadable" | "network" | "refused" | "cooldown" | "http" | "changed" | "error" | null;
+  message: string | null;
+}
+
+export const fetchRadarStatus = () => apiFetch<RadarStatus>("/api/listings/status");
 
 export function triggerCheckNow(): Promise<{ status: string }> {
   return apiFetch<{ status: string }>("/api/admin/run-check-now", { method: "POST" });

@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  addItem, addWish, cardmarketUrl, CONDITIONS, deleteItem, deleteWish, fetchCard, LANGUAGES,
-  RARITY_LABELS, updateItem, VERSION_LABELS, type Card, type CardDetail, type CollectionItem,
+  addItem, addWish, cardmarketUrl, characterUrl, CONDITIONS, deleteItem, deleteWish, fetchCard, LANGUAGES,
+  RARITY_LABELS, updateItem, VERSION_LABELS, vintedUrl, type Card, type CardDetail, type CollectionItem,
 } from "@/lib/collection";
 import { errorText, eur, eurShort, parseEur } from "@/lib/format";
 import CardTile, { CardImage, CountBadge } from "./CardTile";
@@ -162,7 +162,7 @@ export default function CardSheet({
             <CardImage card={shown} large />
           </div>
           <div className="min-w-0 flex-1">
-            <Link href={`/series/${encodeURIComponent(shown.set.id)}`} className="text-sm text-sea hover:underline">
+            <Link href={`/series/${encodeURIComponent(shown.set.id)}`} onClick={onClose} className="text-sm text-sea hover:underline">
               {shown.set.name}
             </Link>
             <p className="mt-0.5 font-bold text-ink">
@@ -170,6 +170,11 @@ export default function CardSheet({
               {version && <span className="text-bad"> {version}</span>}
             </p>
             <p className="text-[13px] text-ink-soft">{facts}</p>
+            {shown.character && (
+              <Link href={characterUrl(shown.character)} onClick={onClose} className="inline-block py-0.5 text-[13px] font-bold text-sea hover:underline">
+                Toutes ses cartes
+              </Link>
+            )}
 
             <p className="tabular mt-3 text-[34px] font-extrabold leading-none text-ink">{eur(shown.price_eur)}</p>
             {trend !== null && trend !== 0 && (
@@ -291,25 +296,35 @@ export default function CardSheet({
             <p className="text-sm text-ink-soft">Aucune annonce repérée par le radar pour l&apos;instant.</p>
           )}
           {detail && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-              <Link
-                href={`/?q=${encodeURIComponent(detail.search_query)}`}
-                className="py-1 text-sea underline-offset-4 hover:underline"
-              >
-                Chercher sur Vinted
-              </Link>
-              <a
-                href={cardmarketUrl(detail)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="py-1 text-sea underline-offset-4 hover:underline"
-              >
-                Voir sur Cardmarket
-              </a>
+            <div className="grid grid-cols-2 gap-2">
+              <ShopLink href={vintedUrl(detail, detail.wish?.max_price_eur)}>Vinted</ShopLink>
+              <ShopLink href={cardmarketUrl(detail)}>Cardmarket</ShopLink>
             </div>
+          )}
+          {detail && (
+            <Link
+              href={`/radar?q=${encodeURIComponent(detail.search_query)}`}
+              onClick={onClose}
+              className="inline-flex min-h-11 items-center text-[15px] text-sea underline-offset-4 hover:underline"
+            >
+              Envoyer le radar sur cette carte
+            </Link>
           )}
         </section>
       </div>
     </Sheet>
+  );
+}
+
+function ShopLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line-strong bg-card px-3 text-[15px] font-bold text-ink hover:border-sea hover:text-sea"
+    >
+      {children} <Icon name="out" className="h-4 w-4 text-sea" />
+    </a>
   );
 }
