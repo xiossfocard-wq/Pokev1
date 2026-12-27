@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readCopy, writeCopy } from "./copies";
 import { errorText } from "./format";
 
 /**
@@ -26,25 +27,19 @@ export function useCached<T>(key: string, fetcher: () => Promise<T>) {
       setData(fresh);
       setStale(false);
       setError(null);
-      try {
-        localStorage.setItem(`berry.cache.${key}`, JSON.stringify(fresh));
-      } catch {
-        /* stockage plein ou bloqué : la copie est un confort, pas un besoin */
-      }
+      writeCopy(key, fresh);
     } catch (err) {
       if (current === request.current) setError(errorText(err));
     }
   }, [key]);
 
   useEffect(() => {
-    try {
-      const copy = localStorage.getItem(`berry.cache.${key}`);
-      if (copy) setData(JSON.parse(copy));
-    } catch {
-      /* copie illisible : on attend le serveur */
-    }
+    let current = true;
+    // La copie n'écrase jamais une réponse du serveur arrivée avant elle.
+    readCopy<T>(key).then((copy) => current && copy && setData((known) => known ?? copy));
     refresh();
     return () => {
+      current = false;
       request.current++;
     };
   }, [key, refresh]);

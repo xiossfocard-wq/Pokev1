@@ -96,10 +96,6 @@ export const LANGUAGES: { value: string; label: string }[] = [
   { value: "fr", label: "Français" },
   { value: "en", label: "Anglais" },
   { value: "jp", label: "Japonais" },
-  { value: "de", label: "Allemand" },
-  { value: "it", label: "Italien" },
-  { value: "es", label: "Espagnol" },
-  { value: "pt", label: "Portugais" },
   { value: "kr", label: "Coréen" },
   { value: "cn", label: "Chinois" },
 ];
@@ -254,7 +250,7 @@ export interface Wish {
   good_offers_count: number;
 }
 
-const send = <T,>(method: string, path: string, body?: unknown) =>
+export const send = <T,>(method: string, path: string, body?: unknown) =>
   apiFetch<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 
 // --- Catalogue ---

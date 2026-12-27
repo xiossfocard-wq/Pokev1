@@ -12,7 +12,8 @@ from app.models import (
 )
 from app.notifications import is_configured
 from app.services import (
-    binders, catalog, checker, collection, explore, importer, movers, radar_status, wishlist,
+    binders, catalog, checker, collection, explore, importer, movers, radar_status, scanner,
+    wishlist,
 )
 from app.settings_service import load_app_settings
 
@@ -126,6 +127,14 @@ class CheckIn(BaseModel):
     text: str = Field(min_length=2, max_length=4000)
 
 
+class ScanIn(BaseModel):
+    """Cartes lues, pochette par pochette ; `null` pour une pochette vide."""
+    cards: List[Optional[str]] = Field(min_length=1, max_length=200)
+    add: Literal["all", "missing", "none"] = "all"
+    binder_id: Optional[int] = None
+    page: int = Field(1, ge=1, le=400)
+
+
 def _get(db: Session, model, key, label: str):
     row = db.get(model, key)
     if row is None:
@@ -186,6 +195,19 @@ def explore_character(name: str = Query(min_length=1, max_length=256), db: Sessi
 @router.get("/catalog/explore/crew")
 def explore_crew(key: str = Query(min_length=1, max_length=128), db: Session = Depends(get_db)):
     return _group(db, *explore.crew_cards(db, key))
+
+
+@router.get("/catalog/scan")
+def scan_list(db: Session = Depends(get_db)):
+    """Liste compacte de toutes les cartes, pour le scanner."""
+    return scanner.card_list(db)
+
+
+@router.post("/scan")
+def save_scan(body: ScanIn, db: Session = Depends(get_db)):
+    """Ajoute les cartes lues a la collection et les range dans un classeur."""
+    binder = None if body.binder_id is None else _free_binder(db, body.binder_id)
+    return scanner.save(db, body.cards, body.add, binder, body.page)
 
 
 @router.post("/check")
@@ -251,7 +273,7 @@ def quick_add(body: QuickIn, db: Session = Depends(get_db)):
     """Ajout ou retrait en un geste depuis la grille d'une extension."""
     card = _get(db, CatalogCard, body.card_id, "Carte")
     if body.delta > 0:
-        collection.add_item(db, card)
+        collection.add_item(db, card, language=card.set.language)
     else:
         collection.remove_one(db, card.id)
     return {"card_id": card.id, "owned": collection.owned_by_card(db).get(card.id, 0)}

@@ -13,6 +13,13 @@ const PATHS = {
   bolt: "M13 3 5 14h6l-1 7 8-11h-6l1-7Z",
   heart: "M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z",
   check: "m5 13 4 4L19 7",
+  camera: "M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Zm8 9.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
+  photo: "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm-1 11 5-5 4 4 3-3 6 6M16 9h.01",
+  torch: "M8 3h8v4l-2 3v10a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L8 7V3Zm0 4h8m-4 6v2",
+  flip: "M4 9a8 8 0 0 1 14-3l2 2m0-4v4h-4m4 7a8 8 0 0 1-14 3l-2-2m0 4v-4h4",
+  undo: "M9 6 4 11l5 5m-5-5h10a5 5 0 0 1 0 10h-3",
+  bell: "M6 16v-5a6 6 0 1 1 12 0v5l2 2H4l2-2Zm4 5h4",
+  out: "M14 4h6v6m0-6-9 9m7 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
 } as const;
 
 export type IconName = keyof typeof PATHS;
