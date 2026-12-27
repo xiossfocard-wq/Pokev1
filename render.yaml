@@ -15,7 +15,7 @@ services:
       - key: DATABASE_URL
         sync: false   # coller ici la connection string Neon (voir README)
       - key: ACCESS_CODE
-        sync: false   # code de ton choix : protège ta collection (voir README)
+        sync: false   # facultatif : le code se choisit dans l'app, cette variable le remplace
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: TELEGRAM_BOT_TOKEN

@@ -8,9 +8,12 @@ aussi sur ordinateur.
 |---|---|
 | Collection | Valeur totale et courbe jour par jour, cartes qui montent ou chutent, tri, doubles, cartes à vendre avec annonce prête à coller, ventes et bénéfice, import et sauvegarde CSV |
 | Classeurs | Classeurs automatiques (belles cartes, un personnage, une couleur), extension complète avec les manquantes, ou classeur libre où l'on pose ses cartes. Chaque fiche de carte dit où elle se trouve : classeur, page, case |
-| Recherche | Par code (`OP05-119`), nom, couleur ou version (`luffy manga`, `zoro sp`). « Je la cherche » avec un prix maximum |
-| Extensions | Toutes les extensions, avec l'avancement. « Ajout rapide » enregistre une carte par appui |
-| Radar | Les annonces Vinted comparées au prix du marché, notées sur 100 |
+| Scanner | La caméra reconnaît une carte à la fois, ou une page de classeur entière. Les cartes lues s'ajoutent à la collection et se rangent à leur place dans le classeur |
+| Recherche | **Mes recherches** : par code (`OP05-119`), nom, couleur ou version (`luffy manga`, `zoro sp`), puis « Je la cherche » avec un prix maximum. **Vérifier** : colle ou partage une annonce Vinted, l'app dit si le prix est bon et quoi proposer. **Radar** : les annonces Vinted comparées au prix du marché, notées sur 100 |
+| Catalogue | Extensions, personnages et équipages avec l'avancement dans chacun, et des idées de belles cartes dans un budget, nouvelles chaque jour. « Ajout rapide » enregistre une carte par appui |
+
+La collection, les classeurs et les pages déjà vues restent consultables sans
+réseau. Les modifications demandent une connexion.
 
 ## Importer une collection existante
 
@@ -21,6 +24,27 @@ d'achat) et montre ce qu'elle a compris **avant** d'enregistrer : lignes
 reconnues, lignes à vérifier (plusieurs versions possibles) et lignes
 introuvables, à corriger d'un appui. Un fichier Excel doit d'abord être
 enregistré au format CSV.
+
+« Reprendre mon autre app » copie les cartes possédées et suivies d'une
+première version de ce projet. L'autre app est seulement lue. Un second
+passage n'apporte que ce qui y a été ajouté depuis.
+
+## Le scanner
+
+La reconnaissance se fait **sur le téléphone** : aucune photo n'est envoyée.
+L'image de la carte est réduite à une empreinte, comparée à celles de tout le
+catalogue (`frontend/lib/vision.ts`, `frontend/public/scan/empreintes.bin`).
+
+- Il faut une lumière régulière, sans reflet sur la pochette, et la carte
+  entière dans le cadre.
+- Les réglages ont été faits sur des photos simulées : l'efficacité réelle
+  dépend du téléphone et de l'éclairage.
+- Beaucoup de cartes existent en plusieurs éditions avec la même illustration :
+  l'app demande alors laquelle c'est.
+- Une nouvelle extension est reconnue sans rien faire : le téléphone calcule
+  les empreintes qui manquent au fichier. Pour lui éviter ce travail, de temps
+  en temps, dans `frontend/` :
+  `node scripts/empreintes.mjs https://<site> https://<backend>`.
 
 ## D'où viennent les cartes et les prix
 
@@ -41,7 +65,9 @@ Shueisha, Toei Animation, Bandai. Projet personnel, sans lien avec eux.
 
 ## Alertes
 
-Par Telegram ou email, si l'un des deux est configuré sur le backend :
+Elles arrivent sur le téléphone, comme celles d'une autre application, une
+fois activées dans les réglages, appareil par appareil. Telegram et l'email
+restent possibles si l'un des deux est configuré sur le backend.
 
 - **Bonne affaire** : une annonce Vinted dépasse le score choisi dans les
   réglages, ou une carte recherchée passe sous ton prix maximum.
@@ -53,9 +79,12 @@ comme contrefaçon probable et ne déclenche pas d'alerte.
 
 ## Protéger ta collection
 
-Définis `ACCESS_CODE` sur le backend. Sans lui, toute personne qui connaît
-l'adresse du backend peut lire **et modifier** ta collection. L'app demande le
-code une fois par appareil.
+Choisis un code dans les réglages de l'app. Sans lui, toute personne qui
+connaît l'adresse du backend peut lire **et modifier** ta collection. L'app le
+demande une fois par appareil.
+
+Code oublié ? Définis la variable `ACCESS_CODE` sur le backend : elle remplace
+celui de l'app.
 
 ## Limites légales du radar
 
@@ -77,7 +106,9 @@ frontend/  Next.js 14 (App Router) + Tailwind
 - `app/collectors/` : liste des cartes, fichiers Cardmarket, lecture de Vinted.
 - `app/matching/onepiece.py` : retrouve un code et une version dans un texte libre.
 - `app/services/` : catalogue, collection, import, classeurs, recherches,
-  prix des annonces, variations de valeur.
+  idées, scanner, prix des annonces, variations de valeur.
+- `frontend/lib/vision.ts`, `scan.worker.ts` : lecture des cartes par la caméra.
+- `frontend/public/sw.js` : consultation sans réseau et réception des alertes.
 - `app/scoring/`, `app/vision/` : note des annonces ; l'analyse des photos est
   facultative (`ANTHROPIC_API_KEY`).
 - `app/pipeline.py`, `app/scheduler.py` : passages du radar et mise à jour
@@ -114,7 +145,7 @@ npm run dev                              # http://localhost:3000
 | Backend (FastAPI) | **Render** (plan Free) | Gratuit, mais se met en veille après 15 min d'inactivité (cold start ~30-60s au réveil) |
 | Base de données | **Neon** (plan Free, 0,5 Go / 100h de calcul par mois) | Postgres serverless, gratuit en continu (pas d'expiration), scale-to-zero |
 | Code | **GitHub** | Gratuit, connecte Vercel et Render en déploiement continu |
-| Notifications | **Telegram** (bot gratuit) | — |
+| Notifications | Celles du navigateur | Gratuites, sans compte |
 
 ### 1. Base de données — Neon
 
@@ -125,7 +156,7 @@ npm run dev                              # http://localhost:3000
 ### 2. Backend — Render
 
 1. https://render.com → New → Blueprint → sélectionner ton repo GitHub (le fichier `render.yaml` à la racine est détecté automatiquement).
-2. Renseigner les variables marquées `sync: false` dans le dashboard Render : `DATABASE_URL` (Neon), `ACCESS_CODE` (un code de ton choix, qui protège ta collection), et les autres clés optionnelles quand tu les auras.
+2. Renseigner les variables marquées `sync: false` dans le dashboard Render : `DATABASE_URL` (Neon), et les clés optionnelles quand tu les auras. `ACCESS_CODE` peut rester vide : le code se choisit dans l'app.
 3. Noter l'URL du service déployé (ex `https://pokemon-deal-hunter-backend.onrender.com`).
 
 **Limite du plan gratuit** : le service s'endort après 15 min sans requête. Deux options :
@@ -169,7 +200,7 @@ faite d'office. Voici de quoi décider, sans enjoliver :
   jour tu héberges le frontend ailleurs, elles redeviennent à prendre au
   sérieux.
 - Enfin, le frontend ne protège rien lui-même : l'accès à la collection est
-  vérifié par le backend (`ACCESS_CODE`). Contourner une autorisation côté
+  vérifié par le backend (code d'accès). Contourner une autorisation côté
   Next.js ne donnerait donc accès à aucune donnée.
 
 Conclusion : rien d'urgent tant que le frontend est sur Vercel, à
