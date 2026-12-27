@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import CardGrid, { CardFilters, QuickButton, type CardSort, type CardView } from "@/components/CardGrid";
+import CardGrid, { CardFilters, QuickButton, SORTS, type CardSort, type CardView } from "@/components/CardGrid";
 import CardSheet from "@/components/CardSheet";
 import { CardImage } from "@/components/CardTile";
 import Icon from "@/components/Icon";
@@ -12,10 +12,12 @@ import { toast } from "@/components/Toaster";
 import { Button, Chips, ErrorNote, Sheet, Waking } from "@/components/ui";
 import { exists, newBinderFor, type Choice } from "@/lib/binderChoices";
 import {
-  addWishes, cardRef, createBinder, fetchBinders, type CatalogCard, type GroupDetail as Detail,
+  cardRef, createBinder, fetchBinders, type CatalogCard, type GroupDetail as Detail,
 } from "@/lib/collection";
 import { errorText, eurShort, plural } from "@/lib/format";
+import { save } from "@/lib/outbox";
 import { useCards } from "@/lib/useCards";
+import { among, useRemembered } from "@/lib/useRemembered";
 
 /** Écart à la moyenne sur 30 jours au-delà duquel on en parle, en %. */
 const MOVE = 15;
@@ -36,8 +38,8 @@ export default function GroupDetail({ cacheKey, title, fetcher, character, back 
 }) {
   const router = useRouter();
   const { data, error, refresh, add, wish } = useCards(cacheKey, fetcher);
-  const [view, setView] = useState<CardView>("all");
-  const [sort, setSort] = useState<CardSort>("number");
+  const [view, setView] = useRemembered<CardView>("group.view", "all", (last) => ["all", "rares", "owned", "missing"].includes(last));
+  const [sort, setSort] = useRemembered<CardSort>("cards.sort", "number", among(SORTS));
   const [quick, setQuick] = useState(false);
   const [open, setOpen] = useState<CatalogCard | null>(null);
   const [hunting, setHunting] = useState(false);
@@ -129,6 +131,7 @@ export default function GroupDetail({ cacheKey, title, fetcher, character, back 
           sort={sort}
           quick={quick}
           dim={quick}
+          place={cacheKey}
           onAdd={add}
           onWish={wish}
           onChanged={refresh}
@@ -198,28 +201,18 @@ function HuntSheet({ cards, onClose, onDone }: { cards: CatalogCard[]; onClose: 
   const under = (budget: string) => cards.filter((c) => (c.price_eur ?? 0) <= Number(budget));
   // Le plus petit budget qui donne déjà un peu de choix.
   const [budget, setBudget] = useState(() => BUDGETS.find((b) => under(b).length >= 5) ?? BUDGETS[BUDGETS.length - 1]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const chosen = under(budget).sort((a, b) => (a.price_eur ?? 0) - (b.price_eur ?? 0)).slice(0, MAX_WISHES);
   const total = chosen.reduce((sum, c) => sum + (c.price_eur ?? 0), 0);
 
-  async function save() {
-    setBusy(true);
-    setError(null);
-    try {
-      const { added } = await addWishes(chosen.map((c) => c.id));
-      toast(plural(added, "recherche lancée", "recherches lancées"));
-      onDone();
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-    }
+  function start() {
+    for (const { id } of chosen) save({ card_id: id, action: "wish" });
+    toast(plural(chosen.length, "recherche lancée", "recherches lancées"));
+    onDone();
   }
 
   return (
     <Sheet title="Chercher ses belles cartes" onClose={onClose}>
       <div className="space-y-4">
-        {error && <ErrorNote>{error}</ErrorNote>}
         <p className="text-[15px] text-ink-soft">Celles qui te manquent, une par une, à ce prix ou moins :</p>
         <Chips label="Prix par carte" value={budget} onChange={setBudget} options={BUDGETS.map((b) => ({ value: b, label: `${b} €` }))} />
         {chosen.length > 0 ? (
@@ -237,8 +230,8 @@ function HuntSheet({ cards, onClose, onDone }: { cards: CatalogCard[]; onClose: 
         <p className="text-sm text-ink-soft">
           Chacune rejoint tes recherches, au prix du marché. Tu peux changer son prix maximum sur sa fiche.
         </p>
-        <Button tone="primary" className="w-full" disabled={busy || chosen.length === 0} onClick={save}>
-          {busy ? "Un instant…" : `Chercher ${plural(chosen.length, "carte")}${total > 0 ? `, ${eurShort(total)} en tout` : ""}`}
+        <Button tone="primary" className="w-full" disabled={chosen.length === 0} onClick={start}>
+          {`Chercher ${plural(chosen.length, "carte")}${total > 0 ? `, ${eurShort(total)} en tout` : ""}`}
         </Button>
       </div>
     </Sheet>

@@ -8,6 +8,8 @@ import { Chips, ErrorNote, SearchInput, Waking } from "@/components/ui";
 import { fetchSets, type CardSet } from "@/lib/collection";
 import { fold } from "@/lib/format";
 import { useCached } from "@/lib/useCached";
+import { usePlace } from "@/lib/usePlace";
+import { useRemembered } from "@/lib/useRemembered";
 
 const FAMILIES: Record<CardSet["family"], string> = {
   booster: "Boosters", extra: "Boosters extra et premium", deck: "Decks", promo: "Promos",
@@ -16,7 +18,7 @@ const FAMILIES: Record<CardSet["family"], string> = {
 export default function SeriesPage() {
   const { data, error } = useCached("sets", fetchSets);
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<"all" | "started">("all");
+  const [view, setView] = useRemembered<"all" | "started">("sets.view", "all", (last) => ["all", "started"].includes(last));
 
   const groups = useMemo(() => {
     const needle = fold(query);
@@ -29,6 +31,8 @@ export default function SeriesPage() {
     }
     return [...found];
   }, [data, query, view]);
+
+  usePlace("sets", `${view}|${query}`, groups.length);
 
   const building = data && data.status.cards === 0;
 

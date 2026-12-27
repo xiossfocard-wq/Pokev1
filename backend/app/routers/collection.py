@@ -14,7 +14,7 @@ from app.models import (
 )
 from app.notifications import is_configured
 from app.services import (
-    binders, catalog, checker, collection, explore, ideas, importer, movers, radar_status, scanner,
+    binders, catalog, checker, collection, explore, ideas, importer, marks, movers, radar_status, scanner,
     wishlist,
 )
 from app.settings_service import load_app_settings
@@ -28,14 +28,17 @@ MAX_PRICE = 1_000_000
 MAX_POSITION = 5_000
 
 
-class ItemIn(BaseModel):
-    card_id: str
+class ItemFields(BaseModel):
     condition: Condition = "NM"
     language: Language = "fr"
     quantity: int = Field(1, ge=1, le=999)
     purchase_price_eur: Money = Field(None, ge=0, le=MAX_PRICE)
     manual_value_eur: Money = Field(None, ge=0, le=MAX_PRICE)
     notes: Optional[str] = Field(None, max_length=2000)
+
+
+class ItemIn(ItemFields):
+    card_id: str
 
 
 class ItemPatch(BaseModel):
@@ -51,6 +54,18 @@ class ItemPatch(BaseModel):
 
 
 _NULLABLE = {"purchase_price_eur", "manual_value_eur", "notes", "asking_price_eur"}
+
+
+class MarkIn(BaseModel):
+    id: str = Field(min_length=16, max_length=64)
+    card_id: str = Field(max_length=48)
+    action: Literal["add", "remove", "wish", "unwish"]
+    item: Optional[ItemFields] = None
+    max_price_eur: Money = Field(None, ge=0, le=MAX_PRICE)
+
+
+class MarksIn(BaseModel):
+    marks: List[MarkIn] = Field(min_length=1, max_length=50)
 
 
 class QuickIn(BaseModel):
@@ -285,6 +300,13 @@ def add_to_collection(body: ItemIn, db: Session = Depends(get_db)):
     fields = body.model_dump()
     card = _get(db, CatalogCard, fields.pop("card_id"), "Carte")
     return collection.item_to_dict(collection.add_item(db, card, **fields))
+
+
+@router.post("/marks")
+def apply_marks(body: MarksIn, db: Session = Depends(get_db)):
+    """Cartes cochees et favoris gardes par un appareil. Renvoyer deux fois le
+    meme changement ne le compte qu'une fois."""
+    return {"unknown": marks.apply(db, [mark.model_dump() for mark in body.marks])}
 
 
 @router.post("/collection/quick")

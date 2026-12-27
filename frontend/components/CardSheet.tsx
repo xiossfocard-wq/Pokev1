@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  addItem, addWish, cardmarketUrl, characterUrl, CONDITIONS, deleteItem, deleteWish, fetchCard, LANGUAGES,
+  cardmarketUrl, characterUrl, CONDITIONS, deleteItem, deleteWish, fetchCard, LANGUAGES,
   RARITY_LABELS, updateItem, VERSION_LABELS, vintedUrl, type Card, type CardDetail, type CollectionItem,
 } from "@/lib/collection";
 import { errorText, eur, eurShort, parseEur } from "@/lib/format";
+import { save, type Mark } from "@/lib/outbox";
 import CardTile, { CardImage, CountBadge } from "./CardTile";
 import ItemForm from "./ItemForm";
 import OfferRow from "./OfferRow";
@@ -78,6 +79,19 @@ export default function CardSheet({
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Gardé sur l'appareil d'abord : fermer l'app tout de suite ne perd rien. */
+  async function keep(mark: Omit<Mark, "id">, message: string) {
+    setBusy(true);
+    setError(null);
+    const saved = await save(mark);
+    toast(saved ? message : "Serveur injoignable : gardée sur cet appareil, renvoi automatique");
+    setMode(null);
+    setBusy(false);
+    if (!saved) return;
+    await load();
+    onChanged();
   }
 
   const shown = detail ?? card;
@@ -217,14 +231,14 @@ export default function CardSheet({
             card={shown}
             busy={busy}
             onCancel={() => setMode(null)}
-            onSubmit={(values) => run(() => addItem(card.id, values), "Ajoutée à ta collection")}
+            onSubmit={(values) => keep({ card_id: card.id, action: "add", item: values }, "Ajoutée à ta collection")}
           />
         ) : mode?.kind === "wish" ? (
           <form
             className="space-y-3 rounded-lg border border-line bg-card p-3"
             onSubmit={(e) => {
               e.preventDefault();
-              if (maxValue !== undefined) run(() => addWish(card.id, maxValue), "Recherche lancée");
+              if (maxValue !== undefined) keep({ card_id: card.id, action: "wish", max_price_eur: maxValue }, "Recherche lancée");
             }}
           >
             <Field label="Prix maximum (€)" hint="Vide : le prix du marché sert de plafond.">

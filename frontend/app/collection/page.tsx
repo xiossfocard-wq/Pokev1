@@ -17,6 +17,7 @@ import {
 } from "@/lib/collection";
 import { errorText, eur, eurShort, fold, plural, signedEur } from "@/lib/format";
 import { useCached } from "@/lib/useCached";
+import { among, useRemembered } from "@/lib/useRemembered";
 import { useWindow } from "@/lib/useWindow";
 
 type View = "all" | "sale" | "doubles" | "sold";
@@ -39,8 +40,8 @@ const COMPARE: Record<Sort, (a: CollectionItem, b: CollectionItem) => number> = 
 
 export default function CollectionPage() {
   const { data, stale, error, refresh } = useCached("collection", fetchCollection);
-  const [view, setView] = useState<View>("all");
-  const [sort, setSort] = useState<Sort>("recent");
+  const [view, setView] = useRemembered<View>("collection.view", "all", (last) => ["all", "sale", "doubles"].includes(last));
+  const [sort, setSort] = useRemembered<Sort>("collection.sort", "recent", among(SORTS));
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Card | null>(null);
   const [sales, setSales] = useState<Sales | null>(null);
@@ -61,7 +62,7 @@ export default function CollectionPage() {
       .filter((i) => needle.split(" ").every((word) => fold(searchText(i.card)).includes(word)))
       .sort(COMPARE[sort]);
   }, [data, query, sort, view]);
-  const { shown, sentinel } = useWindow(items, `${view}|${sort}|${query}`);
+  const { shown, sentinel } = useWindow(items, `${view}|${sort}|${query}`, "collection");
 
   const loadSales = () => fetchSales().then(setSales).catch((err) => setFailure(errorText(err)));
 

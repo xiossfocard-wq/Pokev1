@@ -24,6 +24,7 @@ import { SEARCH_SECTIONS } from "@/components/Sections";
 import VintedRound from "@/components/VintedRound";
 import StatStrip from "@/components/StatStrip";
 import { Button, ErrorNote, SearchInput } from "@/components/ui";
+import { useRemembered } from "@/lib/useRemembered";
 import { vintedSearch } from "@/lib/collection";
 import FilterChips, { applyFilters, DEFAULT_FILTERS, type Filters } from "@/components/FilterChips";
 
@@ -34,9 +35,10 @@ export default function DashboardPage() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [sortBy, setSortBy] = useState<SortField>("deal_score");
-  const [order, setOrder] = useState<SortOrder>("desc");
-  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [sortBy, setSortBy] = useRemembered<SortField>("radar.sort", "deal_score", (last) => ["deal_score", "margin_net", "first_seen_at", "price"].includes(last));
+  const [order, setOrder] = useRemembered<SortOrder>("radar.order", "desc", (last) => ["asc", "desc"].includes(last));
+  const [filters, setFilters] = useRemembered<Filters>("radar.filters", DEFAULT_FILTERS, (last) =>
+    ["all", "reliable", "probable", "uncertain"].includes(last.confidence) && typeof last.minScore === "number");
   const [catalog, setCatalog] = useState<CatalogStatus | null>(null);
   const [status, setStatus] = useState<RadarStatus | null>(null);
   const [dealThreshold, setDealThreshold] = useState(DEFAULT_DEAL_THRESHOLD);

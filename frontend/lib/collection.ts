@@ -319,10 +319,6 @@ export const fetchCard = (id: string) =>
 export type NewItem = Pick<CollectionItem, "condition" | "language" | "quantity"> &
   Partial<Pick<CollectionItem, "purchase_price_eur" | "manual_value_eur" | "notes">>;
 export const fetchCollection = () => apiFetch<Collection>("/api/collection");
-export const addItem = (card_id: string, item: NewItem) =>
-  send<CollectionItem>("POST", "/api/collection", { card_id, ...item });
-export const quickAdd = (card_id: string, delta: 1 | -1) =>
-  send<{ owned: number }>("POST", "/api/collection/quick", { card_id, delta });
 export const updateItem = (id: number, patch: Partial<Omit<CollectionItem, "id" | "card">>) =>
   send<CollectionItem>("PATCH", `/api/collection/${id}`, patch);
 export const deleteItem = (id: number) => send<void>("DELETE", `/api/collection/${id}`);
@@ -386,12 +382,6 @@ export interface Wishlist {
   entries: Wish[];
 }
 export const fetchWishlist = () => apiFetch<Wishlist>("/api/wishlist");
-export const addWishes = (card_ids: string[]) =>
-  send<{ added: number }>("POST", "/api/wishlist/many", { card_ids });
-export const addWish = (card_id: string, max_price_eur: number | null) =>
-  send<{ id: number }>("POST", "/api/wishlist", { card_id, max_price_eur });
-/** Retire une carte des favoris sans connaître sa recherche. */
-export const unwish = (card_id: string) => send<void>("DELETE", `/api/wishlist/cards/${encodeURIComponent(card_id)}`);
 export const deleteWish = (id: number) => send<void>("DELETE", `/api/wishlist/${id}`);
 
 // --- Vérifier une annonce ---

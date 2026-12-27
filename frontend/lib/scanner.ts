@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "@/components/Toaster";
 import { apiFetch } from "./api";
-import { quickAdd, send, type CatalogCard, type Version } from "./collection";
+import { send, type CatalogCard, type Version } from "./collection";
 import { readCopy, writeCopy } from "./copies";
 import { errorText } from "./format";
+import { applyMark, applyMarks, save, settledRead, unseenSince } from "./outbox";
 import type { FromWorker, Known, Layout, Lecture, Task, ToWorker } from "./scan.worker";
 
 export type { Layout, Lecture };
@@ -71,14 +71,11 @@ export function useReader() {
   // Une image à la fois : la suivante n'est prise qu'une fois celle-ci lue.
   const current = useRef<{ id: number; onPocket: OnPocket; done: (result: ReadResult) => void } | null>(null);
   const count = useRef(0);
-  // Un ajout après l'autre : deux à la fois créeraient deux lots.
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const changes = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>();
 
-  const use = useCallback((list: ScanList) => {
+  const use = useCallback((list: ScanList, at: number) => {
     if (!worker.current) return;
-    const known = unfold(list);
+    const known = new Map(applyMarks(Array.from(unfold(list).values()), unseenSince(at)).map((card) => [card.id, card]));
     setCards(known);
     const wanted: Known[] = Array.from(known.values(), ({ id, image, code }) => ({ id, image: image!, code }));
     // Mêmes cartes que la copie : inutile de tout recharger.
@@ -91,16 +88,10 @@ export function useReader() {
   /** Relit le catalogue et les quantités, une fois les ajouts enregistrés. */
   const refresh = useCallback(async () => {
     clearTimeout(timer.current);
-    for (;;) {
-      await queue.current;
-      const before = changes.current;
-      const fresh = await apiFetch<ScanList>("/api/catalog/scan");
-      // Un ajout a eu lieu entre-temps : cette réponse l'ignore.
-      if (before !== changes.current) continue;
-      writeCopy("scan", fresh);
-      use(fresh);
-      return setStale(false);
-    }
+    const { fresh, at } = await settledRead(() => apiFetch<ScanList>("/api/catalog/scan"));
+    writeCopy("scan", fresh, at);
+    use(fresh, at);
+    setStale(false);
   }, [use]);
 
   useEffect(() => {
@@ -122,7 +113,7 @@ export function useReader() {
     };
     (async () => {
       const copy = await readCopy<ScanList>("scan");
-      if (copy && mounted) use(copy);
+      if (copy && mounted) use(copy.data, copy.at);
       await refresh().catch((err) => {
         if (!mounted || copy) return;
         setState("failed");
@@ -149,29 +140,20 @@ export function useReader() {
     []
   );
 
-  /** Ajoute ou retire un exemplaire. Le compte change tout de suite ; faux si
-   *  le serveur a refusé, le compte est alors remis. */
-  const change = useCallback((id: string, delta: 1 | -1): Promise<boolean> => {
-    const count = (by: number) => setCards((known) => {
+  /** Ajoute ou retire un exemplaire. Le compte change tout de suite,
+   *  l'enregistrement suit (voir lib/outbox.ts). */
+  const change = useCallback((id: string, delta: 1 | -1) => {
+    const action = delta > 0 ? "add" : "remove";
+    setCards((known) => {
       const card = known?.get(id);
-      if (!known || !card) return known;
-      const wished = card.wished && by < 0;
-      return new Map(known).set(id, { ...card, owned: Math.max(0, card.owned + by), wished });
+      return known && card ? new Map(known).set(id, applyMark(card, { action })) : known;
     });
-    changes.current++;
-    count(delta);
-    const sent = queue.current.then(() => quickAdd(id, delta)).then(() => true, (err) => {
-      count(-delta);
-      toast(errorText(err));
-      return false;
-    });
-    queue.current = sent;
+    save({ card_id: id, action });
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = undefined;
       refresh().catch(() => {});
     }, SETTLED_MS);
-    return sent;
   }, [refresh]);
 
   return { cards, state, error, stale, read, change, refresh };

@@ -279,6 +279,18 @@ class BinderSlot(Base):
     card = relationship("CatalogCard")
 
 
+class AppliedMark(Base):
+    """
+    Changement deja applique, d'apres l'identifiant donne par l'appareil. Un
+    telephone renvoie ce dont il n'a pas eu la confirmation : sans cette trace,
+    une carte serait comptee deux fois.
+    """
+    __tablename__ = "op_applied_marks"
+
+    id = Column(String(64), primary_key=True)
+    applied_at = Column(DateTime, default=datetime.utcnow)
+
+
 class WishlistEntry(Base):
     """Une carte que tu cherches, avec le prix maximum que tu acceptes."""
     __tablename__ = "op_wishlist_entries"

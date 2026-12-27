@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import CardGrid, { CardFilters, QuickButton, type CardSort, type CardView } from "@/components/CardGrid";
+import CardGrid, { CardFilters, QuickButton, SORTS, type CardSort, type CardView } from "@/components/CardGrid";
 import Icon from "@/components/Icon";
 import PageHeader from "@/components/PageHeader";
 import Route from "@/components/Route";
@@ -11,13 +11,14 @@ import { Button, ErrorNote, Waking } from "@/components/ui";
 import { createBinder, fetchBinders, fetchSet } from "@/lib/collection";
 import { errorText, eurShort } from "@/lib/format";
 import { useCards } from "@/lib/useCards";
+import { among, useRemembered } from "@/lib/useRemembered";
 
 export default function SetPage() {
   const id = decodeURIComponent(useParams<{ id: string }>().id);
   const router = useRouter();
   const { data: set, error, refresh, add, wish } = useCards(`set.${id}`, () => fetchSet(id));
-  const [view, setView] = useState<CardView>("all");
-  const [sort, setSort] = useState<CardSort>("number");
+  const [view, setView] = useRemembered<CardView>("set.view", "all", (last) => ["all", "owned", "missing"].includes(last));
+  const [sort, setSort] = useRemembered<CardSort>("cards.sort", "number", among(SORTS));
   const [quick, setQuick] = useState(false);
   const [opening, setOpening] = useState(false);
 
@@ -82,6 +83,7 @@ export default function SetPage() {
           sort={sort}
           quick={quick}
           dim
+          place={`set.${id}`}
           onAdd={add}
           onWish={wish}
           onChanged={refresh}

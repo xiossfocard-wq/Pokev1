@@ -19,6 +19,7 @@ import {
 } from "@/lib/collection";
 import { errorText, eur, plural } from "@/lib/format";
 import { useCached } from "@/lib/useCached";
+import { readPlace, writePlace } from "@/lib/usePlace";
 
 const COLUMNS = { 4: "grid-cols-2", 9: "grid-cols-3", 12: "grid-cols-4" };
 
@@ -61,8 +62,13 @@ export default function BinderPage() {
     if (!binder || landed.current || !scroller.current) return;
     landed.current = true;
     const wanted = Number(new URLSearchParams(window.location.search).get("page"));
-    if (wanted > 1) scroller.current.scrollTo({ left: (wanted - 1) * step(), behavior: "instant" });
+    const left = wanted || (readPlace(`binder.${id}`)?.y ?? 0) + 1;
+    if (left > 1) scroller.current.scrollTo({ left: (left - 1) * step(), behavior: "instant" });
   }, [binder]);
+
+  useEffect(() => {
+    if (landed.current) writePlace(`binder.${id}`, { key: "page", y: page, count: 0 });
+  }, [id, page]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

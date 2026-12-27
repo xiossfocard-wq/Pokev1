@@ -9,6 +9,7 @@ import { CATALOG_SECTIONS } from "@/components/Sections";
 import { Chips, ErrorNote, Waking } from "@/components/ui";
 import { fetchIdeas, type Card, type Idea, type IdeaSection } from "@/lib/collection";
 import { eurShort } from "@/lib/format";
+import { applyMarks } from "@/lib/outbox";
 import { useCached } from "@/lib/useCached";
 import { useMarks } from "@/lib/useMarks";
 
@@ -30,10 +31,13 @@ const TEXTS: Record<IdeaSection["key"], { title: string; intro: string; caption?
 /** De belles cartes à ajouter, dans un budget. Nouveau tirage chaque jour. */
 export default function IdeasPage() {
   const [budget, setBudget] = useState("20");
-  const { data, error, refresh, setData } = useCached(`ideas.${budget}`, () => fetchIdeas(budget));
+  const { data, error, refresh, setData } = useCached(`ideas.${budget}`, () => fetchIdeas(budget), {
+    // Pas de nouveau tirage après un appui : la carte marquée disparaîtrait
+    // avant qu'on puisse se raviser.
+    follow: false,
+    dress: (known, marks) => ({ sections: known.sections.map((s) => ({ ...s, cards: applyMarks(s.cards, marks) })) }),
+  });
   const [open, setOpen] = useState<Card | null>(null);
-  // Pas de nouveau tirage après un appui : la carte marquée disparaîtrait
-  // avant qu'on puisse se raviser.
   const { add, wish } = useMarks((id, next) =>
     setData((known) => known && {
       sections: known.sections.map((s) => ({ ...s, cards: s.cards.map((c) => (c.id === id ? { ...c, ...next(c) } : c)) })),

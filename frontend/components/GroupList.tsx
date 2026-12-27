@@ -9,6 +9,7 @@ import { ErrorNote, SearchInput, Select, Waking } from "@/components/ui";
 import { characterUrl, fetchGroups, type Group } from "@/lib/collection";
 import { eurShort, fold, plural } from "@/lib/format";
 import { useCached } from "@/lib/useCached";
+import { among, useRemembered } from "@/lib/useRemembered";
 import { useWindow } from "@/lib/useWindow";
 
 type Sort = "mine" | "size" | "cheap" | "name";
@@ -37,7 +38,7 @@ const TEXTS = {
 export default function GroupList({ kind }: { kind: "characters" | "crews" }) {
   const { data, error } = useCached("explore", fetchGroups);
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<Sort>("mine");
+  const [sort, setSort] = useRemembered<Sort>("groups.sort", "mine", among(SORTS));
   const text = TEXTS[kind];
 
   const groups = useMemo(() => {
@@ -46,7 +47,7 @@ export default function GroupList({ kind }: { kind: "characters" | "crews" }) {
       .filter((group) => words.every((word) => fold(group.name).includes(word)))
       .sort(COMPARE[sort]);
   }, [data, kind, query, sort]);
-  const { shown, sentinel } = useWindow(groups, `${sort}|${query}`);
+  const { shown, sentinel } = useWindow(groups, `${sort}|${query}`, kind);
 
   return (
     <>

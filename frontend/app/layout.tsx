@@ -3,6 +3,7 @@ import { Alegreya_Sans, Rye } from "next/font/google";
 import AccessGate from "@/components/AccessGate";
 import AppNav from "@/components/AppNav";
 import Bootstrap from "@/components/Bootstrap";
+import SaveStatus from "@/components/SaveStatus";
 import Toaster from "@/components/Toaster";
 import "./globals.css";
 
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${display.variable} ${body.variable} font-body`}>
         <AppNav />
         <div className="pb-20 md:pb-0 md:pl-[96px]">{children}</div>
+        <SaveStatus />
         <Toaster />
         <AccessGate />
         <Bootstrap />

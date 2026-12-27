@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import CardSheet from "@/components/CardSheet";
 import CardMarks from "@/components/CardMarks";
@@ -16,6 +16,7 @@ import {
   cardRef, deleteWish, fetchWishlist, searchCatalog, vintedUrl, type Card, type CatalogCard, type Wish,
 } from "@/lib/collection";
 import { errorText, eur, eurShort, plural, when } from "@/lib/format";
+import { applyMarks, settledRead, unseenSince } from "@/lib/outbox";
 import { useCached } from "@/lib/useCached";
 import { useMarks } from "@/lib/useMarks";
 import { useWindow } from "@/lib/useWindow";
@@ -30,12 +31,9 @@ export default function SearchPage() {
   const [open, setOpen] = useState<Card | null>(null);
   const [version, setVersion] = useState(0);
 
-  const { add, wish, steady } = useMarks(
-    (id, next) => setResults((known) => known && known.map((c) => (c.id === id ? { ...c, ...next(c) } : c))),
-    refresh,
+  const { add, wish } = useMarks((id, next) =>
+    setResults((known) => known && known.map((c) => (c.id === id ? { ...c, ...next(c) } : c)))
   );
-  const read = useRef(steady);
-  read.current = steady;
 
   // Lien « Chercher « luffy » parmi les cartes » du catalogue.
   useEffect(() => {
@@ -51,10 +49,10 @@ export default function SearchPage() {
     }
     let current = true;
     const timer = setTimeout(() => {
-      read.current(() => searchCatalog(text))
-        .then((cards) => {
+      settledRead(() => searchCatalog(text))
+        .then(({ fresh, at }) => {
           if (!current) return;
-          setResults(cards);
+          setResults(applyMarks(fresh, unseenSince(at)));
           setSearchError(null);
         })
         .catch((err) => current && setSearchError(errorText(err)));
@@ -71,7 +69,7 @@ export default function SearchPage() {
     () => [...(data?.entries ?? [])].sort((a, b) => Number(b.good_offers_count > 0) - Number(a.good_offers_count > 0)),
     [data]
   );
-  const { shown, sentinel } = useWindow(wishes, "wishes");
+  const { shown, sentinel } = useWindow(wishes, "wishes", searching ? undefined : "wishes");
 
   async function stop(wish: Wish) {
     try {

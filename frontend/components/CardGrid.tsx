@@ -13,7 +13,7 @@ import { useWindow } from "@/lib/useWindow";
 export type CardView = "all" | "owned" | "missing" | "rares";
 export type CardSort = "number" | "price" | "cheap" | "trend";
 
-const SORTS: { value: CardSort; label: string }[] = [
+export const SORTS: { value: CardSort; label: string }[] = [
   { value: "number", label: "Par numéro" },
   { value: "price", label: "Plus chères" },
   { value: "cheap", label: "Moins chères" },
@@ -86,7 +86,7 @@ const inView = (card: CatalogCard, view: CardView) =>
   view === "all" || (view === "rares" ? card.rare : (view === "owned") === card.owned > 0);
 
 /** Cartes d'une extension, d'un personnage ou d'un équipage. */
-export default function CardGrid({ cards, view, sort, quick, dim, onAdd, onWish, onChanged, empty }: {
+export default function CardGrid({ cards, view, sort, quick, dim, onAdd, onWish, onChanged, empty, place }: {
   /** Dans l'ordre des numéros. */
   cards: CatalogCard[];
   view: CardView;
@@ -98,6 +98,8 @@ export default function CardGrid({ cards, view, sort, quick, dim, onAdd, onWish,
   onWish: (card: CatalogCard, wished: boolean) => void;
   onChanged: () => void;
   empty: ReactNode;
+  /** Nom sous lequel retenir où on en était. */
+  place: string;
 }) {
   const [open, setOpen] = useState<CatalogCard | null>(null);
   // Une carte cochée dans « Manquantes » reste à sa place jusqu'au prochain
@@ -108,7 +110,7 @@ export default function CardGrid({ cards, view, sort, quick, dim, onAdd, onWish,
     const kept = cards.filter((card) => inView(card, view) || held.ids.has(card.id));
     return sort === "number" ? kept : kept.sort(COMPARE[sort]);
   }, [cards, view, sort, held]);
-  const { shown, sentinel } = useWindow(list, `${view}|${sort}`);
+  const { shown, sentinel } = useWindow(list, `${view}|${sort}`, place);
   const greyed = dim && cards.some((card) => card.owned > 0);
 
   function mark(card: CatalogCard, delta: 1 | -1) {

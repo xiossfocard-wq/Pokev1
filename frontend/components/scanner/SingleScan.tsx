@@ -34,11 +34,9 @@ export default function SingleScan({ reader }: { reader: CardReader }) {
   const [open, setOpen] = useState<CatalogCard | null>(null);
   const track = useRef({ shown: [] as string[], last: [] as string[], count: 0, gone: 0 });
 
-  const count = (id: string, delta: number) =>
+  function change(id: string, delta: 1 | -1) {
     setSeen((list) => list.map((s) => (s.id === id ? { ...s, added: Math.max(0, s.added + delta) } : s)));
-  async function change(id: string, delta: 1 | -1) {
-    count(id, delta);
-    if (!(await reader.change(id, delta))) count(id, -delta);
+    reader.change(id, delta);
   }
 
   const front = (id: string, lecture: Lecture) =>
