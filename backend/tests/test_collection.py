@@ -2,7 +2,7 @@
 from datetime import datetime
 from unittest import mock
 
-from app.models import CollectionItem, CollectionValue
+from app.models import AppSettings, CollectionItem, CollectionValue
 from app.services import movers
 from tests.base import LUFFY, LUFFY_05, MANGA, NAMI, NAMI_ALT, SHANKS, TEACH, BaseCase
 
@@ -192,6 +192,20 @@ class ValueAlertTests(BaseCase):
         self.assertEqual(self.alerts()[0], 0)
         self.reprice(LUFFY, 22.0)
         self.assertEqual(self.alerts()[0], 1)
+
+    def test_a_card_matched_to_another_product_did_not_move(self):
+        self.add(NAMI)
+        self.alerts()
+        # Le rapprochement est corrige : la carte change de fiche Cardmarket.
+        self.card(NAMI).product_id = 1
+        self.db.get(AppSettings, "onepiece_prices_at").value = "2020-01-01T00:00:00"
+        self.db.commit()
+        self.site.set_price(101, 60.0)
+        self.site.set_price(102, 90.0)
+        self.sync()
+        self.db.expire_all()
+        self.assertEqual(self.card(NAMI).price_eur, 60.0)
+        self.assertEqual(self.alerts()[0], 0)
 
     def test_threshold_is_a_setting(self):
         self.add(LUFFY)

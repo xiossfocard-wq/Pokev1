@@ -159,6 +159,14 @@ def refresh_prices(db: Session, client=None) -> Optional[int]:
         if new["price_eur"] or new["price_asia_eur"]:
             rows.append({"id": card_id, **new})
     _upsert(db, CatalogCard, rows, _PRICE_COLUMNS)
+    # Une carte rattachee a une autre fiche change de prix sans que le marche
+    # ait bouge : son point de comparaison repart de zero, sans alerte.
+    rematched = [
+        {"id": row["id"], "alert_price_eur": None} for row in rows
+        if known[row["id"]]["product_id"] not in (None, row["product_id"])
+    ]
+    if rematched:
+        db.execute(update(CatalogCard), rematched)
     _mark_done(db, _PRICES_KEY)
     db.commit()
     logger.info("Cardmarket : %d cartes cotees sur %d", len(rows), len(cards))
@@ -199,6 +207,11 @@ def set_to_dict(row: CatalogSet) -> dict:
     }
 
 
+def set_ref(card_set: CatalogSet) -> dict:
+    """L'extension telle que chaque carte la porte."""
+    return {key: getattr(card_set, key) for key in ("id", "code", "name", "language", "position")}
+
+
 def card_to_dict(card: CatalogCard) -> dict:
     trend = None
     if card.price_eur is not None and card.avg30_eur:
@@ -224,10 +237,7 @@ def card_to_dict(card: CatalogCard) -> dict:
         "price_asia_eur": card.price_asia_eur,
         "trend_30d_percent": trend,
         "product_id": card.product_id,
-        "set": {
-            "id": card.set.id, "code": card.set.code, "name": card.set.name,
-            "language": card.set.language, "position": card.set.position,
-        },
+        "set": set_ref(card.set),
     }
 
 

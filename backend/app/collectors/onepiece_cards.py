@@ -15,6 +15,7 @@ import html
 import logging
 import re
 import unicodedata
+from collections import defaultdict
 from typing import Dict, List, Optional
 
 import requests
@@ -49,10 +50,11 @@ MANGA = {
     "OP10-119_p2", "OP11-118_p2", "OP12-118_p2", "OP13-118_p2", "OP13-119_p2", "OP13-120_p2",
     "OP14-119_p2", "OP15-118_p2", "OP16-063_p2", "OP16-065_p2", "OP16-073_p2", "OP17-005_p2",
     "OP17-022_p2", "OP17-062_p2", "OP17-079_p2", "OP17-112_p2", "OP17-118_p2", "OP18-031_p2",
-    "OP18-060_p2", "OP18-065_p2", "EB02-061_p2", "EB03-061_p2", "EB05-010_p2", "EB05-014_p2",
+    "OP18-060_p2", "OP18-065_p2", "EB02-061_p2", "EB03-061_p2", "EB04-044_p2", "EB05-010_p2",
+    "EB05-014_p2",
     # Reeditions manga de « The Best » (PRB-01)
     "OP01-016_p1", "OP01-120_p3", "OP02-013_p1", "OP03-122_p1", "OP04-083_p1", "OP05-069_p1",
-    "OP05-074_p3", "OP05-119_p4", "OP06-119_p3", "EB01-006_p1",
+    "OP05-074_p3", "OP05-119_p4", "OP06-118_p1", "OP06-119_p3", "EB01-006_p1",
 }
 RED_MANGA = {"OP13-118_p3", "OP13-119_p3", "OP13-120_p3"}
 WANTED = {"OP13-118_p4", "OP13-119_p4", "OP13-120_p4"}
@@ -138,10 +140,32 @@ def _version(card_id: str, code: str, rarity: str, pack_code: Optional[str]) -> 
         return "speciale"
     if rarity == "TR":
         return "tresor"
-    # Une carte d'une autre extension est ici une reedition (decks, The Best).
     if pack_code and code.split("-")[0] not in pack_code.split("+"):
-        return "reedition"
+        # Une carte d'une autre extension : simple reedition dans un deck ou
+        # dans « The Best », version de collection a l'illustration refaite
+        # dans un booster (les Leaders de l'EB-02 valent des centaines d'euros).
+        return "alternative" if pack_code.startswith(("OP", "EB")) else "reedition"
     return "alternative" if "_" in card_id.replace("en-", "") else "normale"
+
+
+def _mark_best_versions(cards: List[dict]) -> None:
+    """
+    « The Best » (PRB) reprend une meme carte jusqu'a quatre fois, dans un
+    ordre constant : la reedition simple, la meme en brillant, l'illustration
+    etendue a toute la carte, une illustration inedite. Les deux premieres
+    valent quelques centimes, les suivantes sont de vraies alternatives. Les
+    cartes rares en deux exemplaires sautent la version brillante. Regle
+    etablie en comparant les images des deux premiers volumes.
+    """
+    groups = defaultdict(list)
+    for card in cards:
+        if card["set_id"].startswith("prb") and card["version"] == "reedition":
+            groups[card["set_id"], card["code"]].append(card)
+    for group in groups.values():
+        group.sort(key=lambda card: card["rank"])
+        plain = 1 if len(group) == 2 and group[0]["rarity"] in ("R", "SR", "SEC") else 2
+        for card in group[plain:]:
+            card["version"] = "alternative"
 
 
 def _card_values(raw: dict, language: str, pack: dict) -> dict:
@@ -209,6 +233,7 @@ def build_catalog(sources: Dict[str, dict]) -> dict:
         is_person = card["category"] in ("leader", "personnage")
         card["character"] = SAME_CHARACTER.get(french, french) if is_person else None
         card["search"] = f"-{slugify(french)}-{slugify(english)}-{slugify(card['name'])}-"
+    _mark_best_versions(cards)
     counts: Dict[str, int] = {}
     for card in cards:
         counts[card["set_id"]] = counts.get(card["set_id"], 0) + 1

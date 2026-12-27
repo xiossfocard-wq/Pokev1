@@ -8,14 +8,17 @@ l'extension ni la version en clair. On les retrouve ainsi :
 - l'edition : le nom des boosters scelles distingue l'asiatique
   (« Non-English », « Asia Region Legal ») de l'occidentale, commune au
   francais et a l'anglais. Les prix n'ont rien a voir ;
-- la version : Cardmarket cree les fiches dans l'ordre officiel (normale,
-  alternative, manga...), verifie extension par extension.
+- la version : Cardmarket cree en general les fiches dans l'ordre officiel
+  (normale, alternative, manga...). Une quarantaine de codes y echappent, que
+  les prix trahissent : une version courante n'est jamais plus chere qu'une
+  version rare. L'edition asiatique, cotee a part, confirme chaque correction.
 """
 import logging
 import re
 from collections import Counter, defaultdict
+from itertools import combinations, permutations
 from statistics import median
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 
 import requests
 
@@ -36,12 +39,21 @@ _ASIAN = re.compile(r"non-english|asia region|japanese", re.IGNORECASE)
 # de prix qu'un prix d'une autre carte.
 MIN_COVERAGE = 0.5
 
-# Rang de prix attendu dans une extension qui contient une carte manga.
-_TIER = {"normale": 0, "alternative": 1, "speciale": 2, "tresor": 2, "wanted": 2, "manga": 3, "manga_rouge": 4}
+# De la version la plus courante a la plus rare.
+_TIER = {
+    "normale": 0, "reedition": 0, "alternative": 1, "speciale": 2, "tresor": 2, "wanted": 2,
+    "manga": 3, "manga_rouge": 4,
+}
+# Ecart de prix en dessous duquel l'ordre officiel garde le dernier mot.
+_GAP = 1.3
 
-# Une fiche anglaise supplementaire decale l'ordre de ce cas unique ; les
-# correspondances sont deduites des rapports de prix de l'edition japonaise.
-_FIXED = {"OP13-119_p2": 857346, "OP13-119_p3": 857347, "OP13-119_p4": 857344}
+# Une fiche supplementaire (tirage propre a l'edition anglaise) brouille ces
+# quatre codes ; les correspondances sont deduites des rapports de prix de
+# l'edition japonaise.
+_FIXED = {
+    "OP13-119_p1": 857343, "OP13-119_p2": 857346, "OP13-119_p3": 857347, "OP13-119_p4": 857344,
+    "en-OP01-070_p1": 690897, "en-OP02-004_p1": 700475, "en-OP03-047_p1": 719379,
+}
 
 
 class CardmarketFiles:
@@ -91,15 +103,39 @@ def _expansions(files: dict) -> tuple:
     return expansions, {e for e in expansions if asian[e] * 2 > total[e]}
 
 
-def _closest(codes: Dict[str, List[dict]], candidates: Dict[int, dict]) -> Optional[int]:
-    size = sum(len(cards) for cards in codes.values())
-    best, best_score = None, (0.0, 0)
+def _closest(set_id: str, codes: Dict[str, List[dict]], candidates: Dict[int, dict]) -> Optional[int]:
+    """
+    Extension Cardmarket d'une extension officielle. Les codes qui lui sont
+    propres passent d'abord : un deck fait surtout de reeditions ressemble
+    plus au booster d'origine qu'a lui-meme.
+    """
+    prefixes = tuple(f"{part.upper()}-" for part in set_id.split("-"))
+
+    def coverage(products: dict, own: bool) -> float:
+        wanted = {c: len(cards) for c, cards in codes.items() if not own or c.startswith(prefixes)}
+        shared = sum(min(n, len(products[c])) for c, n in wanted.items() if c in products)
+        return shared / sum(wanted.values()) if wanted else 0.0
+
+    best, best_score = None, (0.0, 0.0, 0)
     for expansion, products in candidates.items():
-        shared = sum(min(len(cards), len(products[c])) for c, cards in codes.items() if c in products)
-        score = (shared / size, -sum(len(p) for p in products.values()))
-        if score > best_score:
+        score = (coverage(products, True), coverage(products, False), -sum(map(len, products.values())))
+        if max(score[:2]) >= MIN_COVERAGE and score > best_score:
             best, best_score = expansion, score
-    return best if best_score[0] >= MIN_COVERAGE else None
+    return best
+
+
+def _misplaced(cards: List[dict], prices: Sequence[Optional[float]]) -> int:
+    """Nombre de couples ou la version la plus courante serait la plus chere."""
+    count = 0
+    known = [(card, price) for card, price in zip(cards, prices) if price]
+    for (card, price), (other, other_price) in combinations(known, 2):
+        tier, other_tier = _TIER[card["version"]], _TIER[other["version"]]
+        # Une reedition simple vient avant la meme en version brillante.
+        if tier < other_tier or tier == other_tier == 0:
+            count += price > _GAP * other_price
+        elif tier > other_tier:
+            count += other_price > _GAP * price
+    return count
 
 
 def _pair(cards: List[dict], products: List[int], price) -> Dict[str, int]:
@@ -107,17 +143,23 @@ def _pair(cards: List[dict], products: List[int], price) -> Dict[str, int]:
     cards = sorted(cards, key=lambda c: c["rank"])
     if not products:
         return {}
+    prices = {p: price(p) for p in products}
     if len(cards) != len(products):
-        # Nombre de versions different : seule la version normale est sure.
+        # Cardmarket separe des tirages que le catalogue officiel confond : les
+        # premiers decks existent aussi en avant-premiere estampillee, parfois
+        # cent fois plus chere. Seule la carte courante est sure, et c'est la
+        # moins chere.
         sure = cards[0]["version"] == "normale" or len(cards) == 1
-        paired = {cards[0]["id"]: products[0]} if sure else {}
-    elif any(c["version"] == "manga" for c in cards) and all(price(p) for p in products):
-        # Les fiches des cartes rares ne suivent pas toujours l'ordre
-        # officiel, mais une manga vaut toujours plus que les autres.
-        by_tier = sorted(cards, key=lambda c: (_TIER.get(c["version"], 1), c["rank"]))
-        paired = {c["id"]: p for c, p in zip(by_tier, sorted(products, key=price))}
+        cheapest = min((p for p in products if prices[p]), key=prices.get, default=products[0])
+        paired = {cards[0]["id"]: cheapest} if sure else {}
     else:
-        paired = {c["id"]: p for c, p in zip(cards, products)}
+        # L'ordre qui contredit le moins les prix et, a egalite, celui qui
+        # s'ecarte le moins de l'ordre officiel.
+        order = min(permutations(products), key=lambda some: (
+            _misplaced(cards, [prices[p] for p in some]),
+            sum(a > b for a, b in combinations(some, 2)),
+        ))
+        paired = {c["id"]: p for c, p in zip(cards, order)}
     paired.update({c["id"]: _FIXED[c["id"]] for c in cards if _FIXED.get(c["id"]) in products})
     return paired
 
@@ -139,9 +181,9 @@ def match_products(cards: List[dict], files: dict) -> Dict[str, dict]:
 
     out: Dict[str, dict] = defaultdict(dict)
     used = set()
-    for codes in regular.values():
+    for set_id, codes in regular.items():
         for key, pool in (("product_id", western_pool), ("asian_product_id", asian_pool)):
-            expansion = _closest(codes, pool)
+            expansion = _closest(set_id, codes, pool)
             if expansion is None:
                 continue
             used.add(expansion)
@@ -162,8 +204,10 @@ def match_products(cards: List[dict], files: dict) -> Dict[str, dict]:
         for code, versions in codes.items():
             products = sorted(leftovers.get(code, []))
             if len(products) == len(versions):
-                for card_id, product in _pair(versions, products, price).items():
-                    out[card_id]["product_id"] = product
+                # Ici le prix ne dit rien : une promo courante peut valoir
+                # plus que sa variante. On garde l'ordre de creation.
+                for card, product in zip(sorted(versions, key=lambda c: c["rank"]), products):
+                    out[card["id"]]["product_id"] = product
             elif len(versions) == 1 and _same_price([price(p) for p in products]):
                 out[versions[0]["id"]]["product_id"] = products[len(products) // 2]
 
