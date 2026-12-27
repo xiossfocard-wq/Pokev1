@@ -1,4 +1,4 @@
-import { apiFetch, apiRequest } from "./api";
+import { apiFetch, apiRequest, type RadarStatus } from "./api";
 
 export interface CardSet {
   id: string;
@@ -77,6 +77,19 @@ export const cardmarketUrl = (card: Pick<Card, "product_id" | "code">) =>
     : cardmarketSearch(card.code);
 export const cardmarketSearch = (text: string) =>
   `https://www.cardmarket.com/fr/OnePiece/Products/Search?searchString=${encodeURIComponent(text)}`;
+
+/** Mots qu'un vendeur met dans son titre pour désigner cette version. */
+const VERSION_WORDS: Partial<Record<Version, string>> = {
+  alternative: "alternative", speciale: "sp", tresor: "treasure", wanted: "wanted", manga: "manga", manga_rouge: "manga",
+};
+/** Recherche déjà remplie sur Vinted, rayon des cartes à l'unité, les plus récentes d'abord. */
+export function vintedSearch(text: string, maxPrice?: number | null) {
+  const query = new URLSearchParams({ search_text: /one piece/i.test(text) ? text : `one piece ${text}`, order: "newest_first" });
+  if (maxPrice) query.set("price_to", String(Math.ceil(maxPrice)));
+  return `https://www.vinted.fr/catalog/4875?${query}`;
+}
+export const vintedUrl = (card: Pick<Card, "code" | "version">, maxPrice?: number | null) =>
+  vintedSearch([card.code, VERSION_WORDS[card.version]].filter(Boolean).join(" "), maxPrice);
 
 /** Tout ce qu'on peut taper pour retrouver une de ses cartes. */
 export const searchText = (card: Card) =>
@@ -264,6 +277,31 @@ export interface SetDetail extends Omit<CardSet, "owned_count" | "cover"> {
 export const fetchSets = () => apiFetch<SetList>("/api/catalog/sets");
 export const fetchSet = (id: string) =>
   apiFetch<SetDetail>(`/api/catalog/sets/${encodeURIComponent(id)}`);
+/** Un personnage ou un équipage, avec ton avancement. */
+export interface Group {
+  /** Équipages seulement : ce qui les désigne dans une adresse. */
+  key?: string;
+  name: string;
+  cards: number;
+  owned: number;
+  /** Belles versions : alternatives, SP, manga… */
+  rares: number;
+  rares_owned: number;
+  cover: string | null;
+  /** Celles qui te manquent : la moins chère, et combien coûtent 20 € au plus. */
+  rare_from_eur: number | null;
+  rares_cheap: number;
+}
+export interface GroupDetail {
+  name: string;
+  cards: CatalogCard[];
+}
+export const fetchGroups = () => apiFetch<{ characters: Group[]; crews: Group[] }>("/api/catalog/explore");
+export const fetchCharacter = (name: string) =>
+  apiFetch<GroupDetail>(`/api/catalog/explore/character?name=${encodeURIComponent(name)}`);
+export const fetchCrew = (key: string) =>
+  apiFetch<GroupDetail>(`/api/catalog/explore/crew?key=${encodeURIComponent(key)}`);
+export const characterUrl = (name: string) => `/personnages/fiche?nom=${encodeURIComponent(name)}`;
 export const searchCatalog = (q: string) =>
   apiFetch<CatalogCard[]>(`/api/catalog/search?q=${encodeURIComponent(q)}`);
 export const fetchCard = (id: string) =>
@@ -334,8 +372,31 @@ export const fillBinder = (id: number, order: FillOrder, rule: Rule | null, rule
   send<{ placed: number }>("POST", `/api/binders/${id}/fill`, { order, rule, rule_value });
 
 // --- Recherches ---
-export const fetchWishlist = () =>
-  apiFetch<{ alerts_enabled: boolean; entries: Wish[] }>("/api/wishlist");
+export interface Wishlist {
+  alerts_enabled: boolean;
+  radar: RadarStatus;
+  entries: Wish[];
+}
+export const fetchWishlist = () => apiFetch<Wishlist>("/api/wishlist");
+export const addWishes = (card_ids: string[]) =>
+  send<{ added: number }>("POST", "/api/wishlist/many", { card_ids });
 export const addWish = (card_id: string, max_price_eur: number | null) =>
   send<{ id: number }>("POST", "/api/wishlist", { card_id, max_price_eur });
 export const deleteWish = (id: number) => send<void>("DELETE", `/api/wishlist/${id}`);
+
+// --- Vérifier une annonce ---
+export interface Check {
+  url: string | null;
+  title: string;
+  asked_eur: number | null;
+  codes: string[];
+  version: Version | null;
+  /** Une seule carte possible : inutile de demander laquelle. */
+  certain: boolean;
+  /** L'annonce avoue une copie, regroupe plusieurs cartes, ou parle d'une version asiatique. */
+  fake: boolean;
+  lot: boolean;
+  asian: boolean;
+  cards: (CatalogCard & { place: Place | null })[];
+}
+export const checkListing = (text: string) => send<Check>("POST", "/api/check", { text });

@@ -1,19 +1,25 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import Icon from "./Icon";
+import Sections, { type Section } from "./Sections";
 
 /** En-tête collant commun : titre, retour éventuel, actions, puis filtres. */
 export default function PageHeader({
   title,
+  sections,
   back,
   actions,
   children,
 }: {
   title: string;
+  /** Écrans voisins : ils remplacent le titre, qui reste lu à voix haute. */
+  sections?: Section[];
   back?: { href: string; label: string };
   actions?: ReactNode;
   children?: ReactNode;
 }) {
+  // Un nom long, à côté d'un bouton, tient sur deux lignes plus petites.
+  const size = title.length > 15 && actions ? "line-clamp-2 text-[17px] sm:text-[22px]" : "truncate text-[22px]";
   return (
     <header className="sticky top-0 z-20 border-b border-line-strong bg-paper/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
       <div className="mx-auto max-w-6xl space-y-2.5 px-4 py-2.5">
@@ -27,7 +33,8 @@ export default function PageHeader({
               <Icon name="left" />
             </Link>
           )}
-          <h1 className="min-w-0 flex-1 truncate font-display text-[22px] leading-tight text-ink">{title}</h1>
+          <h1 className={sections ? "sr-only" : `min-w-0 flex-1 font-display leading-tight text-ink ${size}`}>{title}</h1>
+          {sections && <Sections sections={sections} label={title} />}
           {actions}
         </div>
         {children}

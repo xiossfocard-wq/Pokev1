@@ -77,11 +77,14 @@ _KEY_OF = {kind: key for key, types in _TYPES.items() for kind in types}
 _NEW_CREW = "Équipage "
 _NEW_CREW_CARDS = 5
 
+# Une belle version « a petit prix » : de quoi commencer sans se ruiner.
+CHEAP_EUR = 20.0
+
 
 class _Group:
     def __init__(self, name: str):
         self.name = name
-        self.cards = self.owned = self.rares = self.rares_owned = 0
+        self.cards = self.owned = self.rares = self.rares_owned = self.rares_cheap = 0
         self.cover, self._best = None, -1.0
         self.rare_from: Optional[float] = None
 
@@ -94,13 +97,16 @@ class _Group:
         if is_rare(row):
             self.rares += 1
             self.rares_owned += owned
-            if not owned and row.price_eur and (self.rare_from is None or row.price_eur < self.rare_from):
-                self.rare_from = row.price_eur
+            if not owned and row.price_eur:
+                self.rares_cheap += row.price_eur <= CHEAP_EUR
+                self.rare_from = min(row.price_eur, self.rare_from or row.price_eur)
 
     def to_dict(self) -> dict:
         return {
             "name": self.name, "cards": self.cards, "owned": self.owned, "rares": self.rares,
-            "rares_owned": self.rares_owned, "cover": self.cover, "rare_from_eur": self.rare_from,
+            "rares_owned": self.rares_owned, "cover": self.cover,
+            # Belles versions qui te manquent : la moins chere, et combien a petit prix.
+            "rare_from_eur": self.rare_from, "rares_cheap": self.rares_cheap,
         }
 
 

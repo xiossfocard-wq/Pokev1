@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { cardRef, imageUrl, VERSION_LABELS, type Card } from "@/lib/collection";
+import Icon from "./Icon";
 
 /** Image d'une carte ; son nom et son code si l'image manque. */
 export function CardImage({ card, large = false }: { card: Card; large?: boolean }) {
@@ -75,6 +76,15 @@ export function CountBadge({ children }: { children: ReactNode }) {
   return (
     <span className="tabular flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-sail bg-good px-1 text-xs font-bold text-sail shadow">
       {children}
+    </span>
+  );
+}
+
+/** Carte recherchée. */
+export function WishBadge() {
+  return (
+    <span title="Tu la cherches" className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-sail bg-sea text-sail shadow">
+      <Icon name="heart" className="h-3 w-3" />
     </span>
   );
 }

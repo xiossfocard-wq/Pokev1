@@ -17,6 +17,8 @@ class ExploreTests(BaseCase):
         # OP09-119, ST21-001, et les trois OP05-119 anglaises.
         self.assertEqual((luffy["cards"], luffy["owned"]), (5, 1))
         self.assertEqual((luffy["rares"], luffy["rares_owned"], luffy["rare_from_eur"]), (4, 1, 13.0))
+        # Une seule des belles cartes manquantes coute 20 euros ou moins.
+        self.assertEqual(luffy["rares_cheap"], 1)
         self.assertEqual(luffy["cover"], self.card("en-OP05-119_p2").image)
 
     def test_cards_of_a_character(self):

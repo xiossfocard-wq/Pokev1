@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import CoverRow, { rowsClass } from "@/components/CoverRow";
 import PageHeader from "@/components/PageHeader";
+import { CATALOG_SECTIONS } from "@/components/Sections";
 import { Chips, ErrorNote, SearchInput, Waking } from "@/components/ui";
-import Route from "@/components/Route";
-import { fetchSets, imageUrl, type CardSet } from "@/lib/collection";
+import { fetchSets, type CardSet } from "@/lib/collection";
 import { fold } from "@/lib/format";
 import { useCached } from "@/lib/useCached";
 
@@ -34,7 +34,7 @@ export default function SeriesPage() {
 
   return (
     <>
-      <PageHeader title="Extensions">
+      <PageHeader title="Catalogue" sections={CATALOG_SECTIONS}>
         <SearchInput value={query} onChange={setQuery} placeholder="Nom ou code : OP09, ST21…" label="Chercher une extension" />
         <Chips
           label="Afficher"
@@ -58,8 +58,23 @@ export default function SeriesPage() {
         {groups.map(([bloc, sets]) => (
           <section key={bloc}>
             <h2 className="mb-2 font-display text-lg text-ink">{bloc}</h2>
-            <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
-              {sets.map((set) => <SetRow key={set.id} set={set} />)}
+            <ul className={rowsClass}>
+              {sets.map((set) => (
+                <CoverRow
+                  key={set.id}
+                  href={`/series/${encodeURIComponent(set.id)}`}
+                  cover={set.cover}
+                  kicker={
+                    <>
+                      <span className="font-bold text-bad">{set.code ?? "Promo"}</span>
+                      {set.language === "en" && <span className="text-ink-soft">En anglais</span>}
+                    </>
+                  }
+                  name={set.name}
+                  owned={set.owned_count}
+                  total={set.count_total}
+                />
+              ))}
             </ul>
           </section>
         ))}
@@ -70,40 +85,5 @@ export default function SeriesPage() {
         )}
       </main>
     </>
-  );
-}
-
-function SetRow({ set }: { set: CardSet }) {
-  const [broken, setBroken] = useState(false);
-  return (
-    <li>
-      <Link
-        href={`/series/${encodeURIComponent(set.id)}`}
-        className="flex h-24 items-center gap-3 overflow-hidden rounded-lg border border-line-strong bg-card pr-3 transition-colors hover:border-sea"
-      >
-        <span className="relative h-full w-[72px] shrink-0 overflow-hidden border-r border-line-strong bg-sunk">
-          {set.cover && !broken && (
-            // La carte la plus chère de l'extension, cadrée sur l'illustration.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={imageUrl(set.cover)} alt="" loading="lazy" onError={() => setBroken(true)} className="h-full w-full object-cover object-[50%_18%]" />
-          )}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline justify-between gap-2 text-[13px]">
-            <span className="font-bold text-bad">{set.code ?? "Promo"}</span>
-            {set.language === "en" && <span className="text-ink-soft">En anglais</span>}
-          </span>
-          <span className="line-clamp-2 font-bold leading-tight text-ink">{set.name}</span>
-          {set.owned_count > 0 ? (
-            <span className="mt-1.5 flex items-center gap-3">
-              <span className="min-w-0 flex-1"><Route value={set.owned_count} max={set.count_total} label={`${set.owned_count} cartes sur ${set.count_total}`} /></span>
-              <span className="tabular shrink-0 text-[13px] text-ink-soft" aria-hidden="true">{set.owned_count} / {set.count_total}</span>
-            </span>
-          ) : (
-            <span className="tabular block text-[13px] text-ink-soft">{set.count_total} cartes</span>
-          )}
-        </span>
-      </Link>
-    </li>
   );
 }
