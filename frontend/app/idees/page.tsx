@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import CardSheet from "@/components/CardSheet";
 import CardMarks from "@/components/CardMarks";
 import CardTile from "@/components/CardTile";
+import Icon from "@/components/Icon";
 import PageHeader from "@/components/PageHeader";
 import { CATALOG_SECTIONS } from "@/components/Sections";
-import { Chips, ErrorNote, Waking } from "@/components/ui";
-import { fetchIdeas, type Card, type Idea, type IdeaSection } from "@/lib/collection";
-import { eurShort } from "@/lib/format";
+import { toast } from "@/components/Toaster";
+import { Button, Chips, ErrorNote, Waking } from "@/components/ui";
+import { fetchIdeas, refreshPrices, type Card, type Idea, type IdeaSection } from "@/lib/collection";
+import { errorText, eurShort, plural, when } from "@/lib/format";
 import { applyMarks } from "@/lib/outbox";
 import { useCached } from "@/lib/useCached";
 import { useMarks } from "@/lib/useMarks";
@@ -35,11 +37,13 @@ export default function IdeasPage() {
     // Pas de nouveau tirage après un appui : la carte marquée disparaîtrait
     // avant qu'on puisse se raviser.
     follow: false,
-    dress: (known, marks) => ({ sections: known.sections.map((s) => ({ ...s, cards: applyMarks(s.cards, marks) })) }),
+    dress: (known, marks) => ({ ...known, sections: known.sections.map((s) => ({ ...s, cards: applyMarks(s.cards, marks) })) }),
   });
+  const [updating, setUpdating] = useState(false);
   const [open, setOpen] = useState<Card | null>(null);
   const { add, wish } = useMarks((id, next) =>
     setData((known) => known && {
+      ...known,
       sections: known.sections.map((s) => ({ ...s, cards: s.cards.map((c) => (c.id === id ? { ...c, ...next(c) } : c)) })),
     })
   );
@@ -52,6 +56,19 @@ export default function IdeasPage() {
       /* stockage bloqué */
     }
   }, []);
+
+  async function update() {
+    setUpdating(true);
+    try {
+      const { changed } = await refreshPrices();
+      await refresh();
+      toast(changed > 0 ? plural(changed, "prix mis à jour", "prix mis à jour") : "Les prix sont déjà à jour");
+    } catch (err) {
+      toast(errorText(err));
+    } finally {
+      setUpdating(false);
+    }
+  }
 
   function choose(value: string) {
     setBudget(value);
@@ -71,6 +88,15 @@ export default function IdeasPage() {
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-5">
         {error && <ErrorNote>{error}</ErrorNote>}
         {!data && !error && <Waking />}
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[13px] text-ink-soft">
+            {data?.prices_at ? `Prix Cardmarket lus ${when(data.prices_at)}` : "Prix Cardmarket"}
+          </p>
+          <Button onClick={update} disabled={updating} className="shrink-0 px-3">
+            <Icon name="refresh" className={`h-5 w-5 text-sea ${updating ? "animate-spin" : ""}`} />
+            {updating ? "Lecture…" : "Actualiser les prix"}
+          </Button>
+        </div>
         {data && (
           <p className="text-[15px] text-ink-soft">
             {data.sections.length > 0

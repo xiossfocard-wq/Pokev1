@@ -1,6 +1,9 @@
 """Idees du jour : de belles cartes a ajouter, dans un budget."""
-from app.models import CatalogCard
-from app.services import ideas
+from datetime import datetime, timedelta
+from unittest import mock
+
+from app.models import AppSettings, CatalogCard
+from app.services import catalog, ideas
 from tests.base import LUFFY, NAMI, NAMI_ALT, TEACH, BaseCase
 
 
@@ -20,6 +23,10 @@ class IdeasTests(BaseCase):
             self.assertEqual(len({card["id"] for card in found}), len(found))   # jamais deux fois
 
     def test_what_you_have_or_want_is_left_out(self):
+        # Toutes les cartes d'un personnage : le resultat ne depend plus du jour.
+        patcher = mock.patch.object(ideas, "PER_CHARACTER", 50)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.assertIn(LUFFY, self.ids(1000.0))
         self.assertIn(NAMI_ALT, self.ids(1000.0))
         self.add(LUFFY)
@@ -61,3 +68,54 @@ class IdeasTests(BaseCase):
         first, second = draw("2026-12-27")[:2]
         self.call("POST", "/wishlist", 201, json={"card_id": first})
         self.assertEqual(draw("2026-12-27")[0], second)
+
+    def test_card_on_sale_above_the_budget_only_is_left_out(self):
+        self.assertIn(NAMI_ALT, self.ids(1000.0))
+        self.card(NAMI_ALT).price_low_eur = 1500.0
+        self.db.commit()
+        self.assertNotIn(NAMI_ALT, self.ids(1000.0))
+
+
+class RefreshPricesTests(BaseCase):
+    def setUp(self):
+        super().setUp()
+        for target, value in (("app.services.catalog._prices_client", self.site.prices),
+                              ("app.routers.collection.after_prices_job", mock.Mock())):
+            patcher = mock.patch(target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def press(self, expected=200):
+        return self.call("POST", "/catalog/prices/refresh", expected)
+
+    def let_time_pass(self):
+        row = self.db.get(AppSettings, catalog.PRICES_KEY)
+        row.value = (datetime.utcnow() - timedelta(hours=1)).isoformat()
+        self.db.commit()
+
+    def test_the_button_reads_the_new_prices(self):
+        card = self.card(LUFFY)
+        self.site.set_price(card.product_id, 123.45)
+        self.assertEqual(self.press()["changed"], 0)   # lus a l'instant : rien a refaire
+        self.let_time_pass()
+        body = self.press()
+        self.assertEqual(body["changed"], 1)
+        self.assertEqual(self.call("GET", "/catalog/ideas")["prices_at"], body["prices_at"])
+        self.db.refresh(card)
+        self.assertEqual(card.price_eur, 123.45)
+
+    def test_prices_stay_when_cardmarket_is_down(self):
+        self.let_time_pass()
+        before, self.site.down = self.card(LUFFY).price_eur, True
+        self.assertIn("Cardmarket", self.press(503)["detail"])
+        self.assertEqual(self.card(LUFFY).price_eur, before)
+
+    def test_old_sale_far_below_every_offer_is_no_price(self):
+        # Shanks ST16-004 : une vente a 9,50 EUR, puis plus rien sous 3 000 EUR.
+        card = self.card(LUFFY)
+        row = next(r for r in self.site.files["price_guide"]["priceGuides"] if r["idProduct"] == card.product_id)
+        row.update(trend=9.5, avg7=9.5, avg30=9.5, low=3000)
+        self.let_time_pass()
+        self.press()
+        self.db.refresh(card)
+        self.assertIsNone(card.price_eur)

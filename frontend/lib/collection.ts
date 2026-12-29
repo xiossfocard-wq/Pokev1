@@ -307,8 +307,15 @@ export interface IdeaSection {
   key: "mine" | "famous" | "falling" | "rising";
   cards: Idea[];
 }
+export interface Ideas {
+  sections: IdeaSection[];
+  /** Dernière lecture des prix ; absent des copies plus anciennes. */
+  prices_at?: string | null;
+}
 export const fetchIdeas = (budget: string) =>
-  apiFetch<{ sections: IdeaSection[] }>(`/api/catalog/ideas?budget=${budget}`);
+  apiFetch<Ideas>(`/api/catalog/ideas?budget=${budget}`);
+/** Relit les prix Cardmarket ; rend le nombre de prix qui ont changé. */
+export const refreshPrices = () => send<{ changed: number; prices_at: string | null }>("POST", "/api/catalog/prices/refresh");
 export const characterUrl = (name: string) => `/personnages/fiche?nom=${encodeURIComponent(name)}`;
 export const searchCatalog = (q: string) =>
   apiFetch<CatalogCard[]>(`/api/catalog/search?q=${encodeURIComponent(q)}`);

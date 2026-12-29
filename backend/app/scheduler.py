@@ -43,13 +43,23 @@ def _job():
     run_check()
 
 
+def after_prices(db) -> None:
+    """Suites d'une nouvelle lecture des prix : valeur du jour et alertes."""
+    record_value(db)
+    send_value_alerts(db)
+    send_price_alerts(db)
+
+
+def after_prices_job() -> None:
+    with SessionLocal() as db:
+        after_prices(db)
+
+
 def catalog_job():
     db = SessionLocal()
     try:
         if run_catalog_sync(db)["prices"] is not None:
-            record_value(db)
-            send_value_alerts(db)
-            send_price_alerts(db)
+            after_prices(db)
     finally:
         db.close()
 

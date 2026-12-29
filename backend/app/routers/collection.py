@@ -3,7 +3,7 @@ import json
 from datetime import datetime
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
@@ -13,6 +13,7 @@ from app.models import (
     Binder, BinderSlot, CatalogCard, CatalogSet, CollectionItem, CollectionSale, WishlistEntry,
 )
 from app.notifications import is_configured
+from app.scheduler import after_prices_job
 from app.services import (
     binders, catalog, checker, collection, explore, ideas, importer, marks, movers, radar_status, scanner,
     wishlist,
@@ -226,7 +227,18 @@ def explore_crew(key: str = Query(min_length=1, max_length=128), db: Session = D
 @router.get("/catalog/ideas")
 def get_ideas(budget: float = Query(20.0, gt=0, le=100_000), db: Session = Depends(get_db)):
     """De belles cartes a ce prix ou moins, parmi celles que tu n'as pas."""
-    return {"sections": ideas.daily(db, budget)}
+    return {"sections": ideas.daily(db, budget), "prices_at": catalog.prices_at(db)}
+
+
+@router.post("/catalog/prices/refresh")
+def refresh_prices(background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    """Relit tout de suite les prix Cardmarket."""
+    changed = catalog.refresh_prices_now(db)
+    if changed is None:
+        raise HTTPException(status_code=503, detail="Cardmarket ne répond pas. Les prix d'avant sont gardés.")
+    if changed:
+        background_tasks.add_task(after_prices_job)
+    return {"changed": changed, "prices_at": catalog.prices_at(db)}
 
 
 @router.get("/catalog/scan")

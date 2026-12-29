@@ -8,6 +8,7 @@ requete par carte.
 """
 import logging
 import re
+import threading
 from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
@@ -29,7 +30,7 @@ CARDS_MAX_AGE = timedelta(hours=24)
 PRICES_MAX_AGE = timedelta(hours=12)
 # A augmenter quand les regles de lecture ou de rapprochement changent : le
 # prochain demarrage relit tout, au lieu de garder les anciens prix un jour.
-_RULES = 2
+_RULES = 3
 CARDS_KEY, PRICES_KEY = f"onepiece_cards_at_{_RULES}", f"onepiece_prices_at_{_RULES}"
 
 SEARCH_LIMIT = 60
@@ -155,11 +156,13 @@ def refresh_prices(db: Session, client=None) -> Optional[int]:
     rows = []
     for card_id, match in matches.items():
         old, new = known[card_id], price_values(match, files["prices"])
-        if not new["price_eur"]:
+        # Des ventes mais pas de prix retenu : la cote est perimee, on l'efface.
+        outdated = not new["price_eur"] and any(new[c] for c in ("trend_eur", "avg7_eur", "avg30_eur"))
+        if not new["price_eur"] and not outdated:
             new = {**old, "price_asia_eur": new["price_asia_eur"]}
         if not new["price_asia_eur"]:
             new["price_asia_eur"] = old["price_asia_eur"]
-        if new["price_eur"] or new["price_asia_eur"]:
+        if new["price_eur"] or new["price_asia_eur"] or outdated:
             rows.append({"id": card_id, **new})
     _upsert(db, CatalogCard, rows, _PRICE_COLUMNS)
     # Une carte rattachee a une autre fiche change de prix sans que le marche
@@ -176,15 +179,43 @@ def refresh_prices(db: Session, client=None) -> Optional[int]:
     return len(rows)
 
 
+# Le bouton « Actualiser » et la tache de fond ne telechargent pas en double.
+_sync_lock = threading.Lock()
+MIN_REFRESH_GAP = timedelta(minutes=10)
+
+
+def refresh_prices_now(db: Session, client=None) -> Optional[int]:
+    """
+    A la demande : relit les prix sans attendre l'echeance. Rend le nombre de
+    prix qui ont change, ou None si Cardmarket n'a pas repondu. Les fichiers ne
+    changent qu'une fois par jour : deux demandes rapprochees n'en font qu'une.
+    """
+    with _sync_lock:
+        db.rollback()   # relire ce qu'un passage precedent vient d'enregistrer
+        if not _is_due(db, PRICES_KEY, MIN_REFRESH_GAP):
+            return 0
+        before = dict(db.query(CatalogCard.id, CatalogCard.price_eur).tuples())
+        if refresh_prices(db, client) is None:
+            return None
+        return sum(before.get(card_id) != price for card_id, price in db.query(CatalogCard.id, CatalogCard.price_eur))
+
+
 def run_catalog_sync(db: Session, cards_client=None, prices_client=None) -> dict:
     """Un passage de la tache de fond. Ne telecharge que ce qui a vieilli."""
     done = {"cards": None, "prices": None}
-    if _is_due(db, CARDS_KEY, CARDS_MAX_AGE):
-        done["cards"] = refresh_cards(db, cards_client)
-    # De nouvelles cartes attendent leur prix : on n'attend pas l'echeance.
-    if done["cards"] or _is_due(db, PRICES_KEY, PRICES_MAX_AGE):
-        done["prices"] = refresh_prices(db, prices_client)
+    with _sync_lock:
+        if _is_due(db, CARDS_KEY, CARDS_MAX_AGE):
+            done["cards"] = refresh_cards(db, cards_client)
+        # De nouvelles cartes attendent leur prix : on n'attend pas l'echeance.
+        if done["cards"] or _is_due(db, PRICES_KEY, PRICES_MAX_AGE):
+            done["prices"] = refresh_prices(db, prices_client)
     return done
+
+
+def prices_at(db: Session) -> Optional[str]:
+    """Derniere lecture des prix."""
+    row = db.get(AppSettings, PRICES_KEY)
+    return row.value if row else None
 
 
 # --------------------------------------------------------------------------
@@ -350,10 +381,9 @@ def search_cards(db: Session, query: str, limit: int = SEARCH_LIMIT) -> List[Cat
 
 
 def catalog_status(db: Session) -> dict:
-    prices = db.get(AppSettings, PRICES_KEY)
     return {
         "sets": db.query(CatalogSet).count(),
         "cards": db.query(CatalogCard).count(),
         "cards_priced": db.query(CatalogCard).filter(CatalogCard.price_eur.isnot(None)).count(),
-        "prices_at": prices.value if prices else None,
+        "prices_at": prices_at(db),
     }

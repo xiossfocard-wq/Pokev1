@@ -42,12 +42,14 @@ def daily(db: Session, budget: float, day: Optional[str] = None) -> List[dict]:
     famous, mine, cards = Counter(), Counter(), []
     for row in db.query(
         CatalogCard.id, CatalogCard.character, CatalogCard.version, CatalogCard.rarity,
-        CatalogCard.price_eur, CatalogCard.avg30_eur,
+        CatalogCard.price_eur, CatalogCard.avg30_eur, CatalogCard.price_low_eur,
     ):
         if row.character:
             famous[row.character] += 1
             mine[row.character] += row.id in owned
-        if row.price_eur and row.price_eur <= budget and row.id not in skipped and is_rare(row):
+        # Cotee dans le budget mais en vente au-dessus : on ne la trouverait pas.
+        affordable = row.price_eur and row.price_eur <= budget and (row.price_low_eur or 0) <= budget
+        if affordable and row.id not in skipped and is_rare(row):
             cards.append(row)
     cards.sort(key=lambda c: luck(c.id))
 

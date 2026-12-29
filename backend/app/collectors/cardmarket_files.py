@@ -89,6 +89,11 @@ def market_price(row: Optional[dict]) -> Optional[float]:
     return round(median(values), 2) if values else None
 
 
+# Une offre la moins chere a ce point au-dessus de la cote : celle-ci vient
+# d'une vieille vente isolee, plus personne ne vend a ce prix.
+_OUTDATED = 5
+
+
 def _expansions(files: dict) -> tuple:
     """({extension: {code: [produits]}}, extensions asiatiques)."""
     expansions = defaultdict(lambda: defaultdict(list))
@@ -232,6 +237,8 @@ def price_values(match: dict, prices: Dict[int, dict]) -> dict:
     price, asian = market_price(row), market_price(prices.get(match.get("asian_product_id")))
     if price and asian and price >= 20 and asian < price / 25:
         asian = None  # ecart invraisemblable : la fiche japonaise est une autre version
+    if price and (row.get("low") or 0) > _OUTDATED * price:
+        price = None  # mieux vaut pas de prix qu'un prix introuvable
     return {
         "product_id": match.get("product_id"),
         "price_eur": price,
