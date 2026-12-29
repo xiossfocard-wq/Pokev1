@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Braises de Valombre</title>
+<meta name="claude:search" content="Jeu de rôle solo en français, dans l'esprit des grands classiques sur table. On crée son héros parmi neuf peuples et douze classes, puis on explore neuf décors en 3D, on parle, on lance le d20 et on combat au tour par tour. L'histoire compte cinq fins, et un maître du jeu répond aux actions libres.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1a18">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-ecran="charge">
+<canvas id="vue" aria-hidden="true"></canvas>
+<div id="reperes"></div>
+<div id="vols" aria-hidden="true"></div>
+<header id="haut" hidden></header>
+<main id="panneau" tabindex="-1" hidden></main>
+<section id="arene" aria-label="Combat" hidden></section>
+<section id="accueil" hidden></section>
+<section id="epreuve" role="dialog" aria-modal="true" aria-label="Épreuve" hidden></section>
+<section id="carnet" role="dialog" aria-modal="true" aria-label="Carnet" hidden></section>
+<section id="rideau" aria-live="polite" hidden></section>
+<div id="annonces" role="status" aria-live="polite"></div>
+<div id="charge"><p class="titre">Braises de Valombre</p><p id="chargeTexte">On allume les lucioles…</p></div>
+<noscript><p>Ce jeu a besoin de JavaScript.</p></noscript>
+<script src="vendor/three.bundle.js"></script>
+<script src="js/noyau.js"></script>
+<script src="js/icones.js"></script>
+<script src="js/regles.js"></script>
+<script src="js/combat.js"></script>
+<script src="js/histoire.js"></script>
+<script src="js/son.js"></script>
+<script src="js/formes.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/lieux.js"></script>
+<script src="js/interface.js"></script>
+<script src="js/creation.js"></script>
+<script src="js/arene.js"></script>
+<script src="js/mj.js"></script>
+<script src="js/jeu.js"></script>
+</body>
+</html>
