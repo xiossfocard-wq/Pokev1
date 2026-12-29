@@ -226,8 +226,25 @@ def explore_crew(key: str = Query(min_length=1, max_length=128), db: Session = D
 
 @router.get("/catalog/ideas")
 def get_ideas(budget: float = Query(20.0, gt=0, le=100_000), db: Session = Depends(get_db)):
-    """De belles cartes a ce prix ou moins, parmi celles que tu n'as pas."""
-    return {"sections": ideas.daily(db, budget), "prices_at": catalog.prices_at(db)}
+    """De belles cartes sous ce prix. Garde pour les pages ouvertes avant les fourchettes."""
+    return {"sections": ideas.daily(db, high=budget), "prices_at": catalog.prices_at(db)}
+
+
+class IdeasIn(BaseModel):
+    low: float = Field(0.0, ge=0, le=1_000_000)
+    high: Optional[float] = Field(None, gt=0, le=1_000_000)
+    seen: List[str] = Field(default_factory=list, max_length=5000)
+
+
+@router.post("/catalog/ideas")
+def draw_ideas(body: IdeasIn, db: Session = Depends(get_db)):
+    """De belles cartes dans cette fourchette, parmi celles que tu n'as ni possedees ni deja vues."""
+    sections = ideas.daily(db, body.low, body.high, body.seen)
+    # Tout a ete vu : on repart du debut.
+    restarted = not sections and bool(body.seen)
+    if restarted:
+        sections = ideas.daily(db, body.low, body.high)
+    return {"sections": sections, "restarted": restarted, "prices_at": catalog.prices_at(db)}
 
 
 @router.post("/catalog/prices/refresh")

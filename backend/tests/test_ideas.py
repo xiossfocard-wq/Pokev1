@@ -60,7 +60,7 @@ class IdeasTests(BaseCase):
         self.db.commit()
 
         def draw(day):
-            return [card["id"] for section in ideas.daily(self.db, 5.0, day) for card in section["cards"]]
+            return [card["id"] for section in ideas.daily(self.db, high=5.01, day=day) for card in section["cards"]]
 
         self.assertEqual(draw("2026-12-27"), draw("2026-12-27"))
         self.assertGreater(len({tuple(draw(f"2026-12-{day}")) for day in range(10, 20)}), 5)
@@ -74,6 +74,40 @@ class IdeasTests(BaseCase):
         self.card(NAMI_ALT).price_low_eur = 1500.0
         self.db.commit()
         self.assertNotIn(NAMI_ALT, self.ids(1000.0))
+
+    def draw(self, low, high=None, seen=()):
+        body = self.call("POST", "/catalog/ideas", json={"low": low, "high": high, "seen": list(seen)})
+        return [card for section in body["sections"] for card in section["cards"]], body["restarted"]
+
+    def test_the_price_range_is_strict(self):
+        prices = sorted({c["price_eur"] for c in self.draw(0)[0]})
+        self.assertGreater(len(prices), 2)
+        low, high = prices[1], prices[-1]
+        found = {c["price_eur"] for c in self.draw(low, high)[0]}
+        self.assertTrue(found)
+        self.assertTrue(all(low <= price < high for price in found))
+        self.assertTrue(all(c["price_eur"] >= high for c in self.draw(high)[0]))
+
+    def test_every_card_is_shown_before_any_comes_back(self):
+        teach = self.card(TEACH)
+        for number in range(30):
+            self.db.add(CatalogCard(**{
+                column.name: getattr(teach, column.name) for column in CatalogCard.__table__.columns
+            } | {"id": f"T-{number}", "code": f"T-{number}", "rarity": "SEC", "price_eur": 70.0,
+                 "price_low_eur": 60.0, "character": None if number % 3 else "Teach"}))
+        self.db.commit()
+        seen = []
+        for _ in range(40):
+            cards, restarted = self.draw(69, 71, seen)
+            if restarted:
+                break
+            ids = [card["id"] for card in cards]
+            self.assertTrue(ids)
+            self.assertFalse(set(ids) & set(seen))
+            seen += ids
+        self.assertTrue(restarted)
+        self.assertTrue(cards)
+        self.assertEqual(len(seen), 30)
 
 
 class RefreshPricesTests(BaseCase):

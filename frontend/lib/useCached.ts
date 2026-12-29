@@ -33,20 +33,23 @@ export function useCached<T>(key: string, fetcher: () => Promise<T>, { dress, fo
   /** Heure de la dernière réponse ; 0 après un échec. */
   const loadedAt = useRef(0);
 
+  /** Rend vrai si la réponse est arrivée et affichée. */
   const refresh = useCallback(async () => {
     const current = ++request.current;
     try {
       const { fresh, at } = await settledRead(() => latest.current());
-      if (current !== request.current) return;
+      if (current !== request.current) return false;
       loadedAt.current = Date.now();
       setData(dressed.current(fresh, at));
       setStale(false);
       setError(null);
       writeCopy(key, fresh, at);
+      return true;
     } catch (err) {
-      if (current !== request.current) return;
+      if (current !== request.current) return false;
       loadedAt.current = 0;
       setError(errorText(err));
+      return false;
     }
   }, [key]);
 

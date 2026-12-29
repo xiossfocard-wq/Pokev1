@@ -1,15 +1,16 @@
 """
-Idees : de belles cartes a ajouter, dans un budget.
+Idees : de belles cartes a ajouter, dans une fourchette de prix.
 
 Ce qu'on se demande devant son classeur : qu'est-ce qui prolonge ma collection,
 quelles cartes des grands personnages restent abordables, qu'est-ce qui bouge en
 ce moment. Le tirage change chaque jour, et reste le meme toute la journee : on
-retrouve la carte vue le matin.
+retrouve la carte vue le matin. « Actualiser » en montre d'autres : l'app envoie
+celles deja vues, qui ne reviennent qu'une fois toutes les autres passees.
 """
 import hashlib
 from collections import Counter, defaultdict
 from datetime import datetime
-from typing import List, Optional
+from typing import Collection, List, Optional
 
 from sqlalchemy.orm import Session, joinedload
 
@@ -29,8 +30,14 @@ def _trend(card) -> float:
     return 100 * (card.price_eur - card.avg30_eur) / card.avg30_eur if card.avg30_eur else 0.0
 
 
-def daily(db: Session, budget: float, day: Optional[str] = None) -> List[dict]:
-    """Les rubriques du jour, sans celles qui sont vides."""
+def daily(
+    db: Session, low: float = 0.0, high: Optional[float] = None,
+    seen: Collection[str] = (), day: Optional[str] = None,
+) -> List[dict]:
+    """
+    Les rubriques du jour, sans celles qui sont vides. Prix de `low` compris a
+    `high` non compris ; `seen` : cartes a ne pas remontrer.
+    """
     day = day or datetime.utcnow().strftime("%Y-%m-%d")
 
     def luck(text: str) -> bytes:
@@ -38,7 +45,7 @@ def daily(db: Session, budget: float, day: Optional[str] = None) -> List[dict]:
         return hashlib.md5(f"{day} {text}".encode()).digest()
 
     owned = owned_by_card(db)
-    skipped = set(owned) | {card_id for (card_id,) in db.query(WishlistEntry.card_id)}
+    skipped = set(owned) | set(seen) | {card_id for (card_id,) in db.query(WishlistEntry.card_id)}
     famous, mine, cards = Counter(), Counter(), []
     for row in db.query(
         CatalogCard.id, CatalogCard.character, CatalogCard.version, CatalogCard.rarity,
@@ -47,9 +54,11 @@ def daily(db: Session, budget: float, day: Optional[str] = None) -> List[dict]:
         if row.character:
             famous[row.character] += 1
             mine[row.character] += row.id in owned
-        # Cotee dans le budget mais en vente au-dessus : on ne la trouverait pas.
-        affordable = row.price_eur and row.price_eur <= budget and (row.price_low_eur or 0) <= budget
-        if affordable and row.id not in skipped and is_rare(row):
+        # Cotee dans la fourchette mais en vente au-dessus : on ne la trouverait pas.
+        fits = row.price_eur and row.price_eur >= low and (
+            high is None or row.price_eur < high and (row.price_low_eur or 0) <= high
+        )
+        if fits and row.id not in skipped and is_rare(row):
             cards.append(row)
     cards.sort(key=lambda c: luck(c.id))
 
@@ -58,6 +67,8 @@ def daily(db: Session, budget: float, day: Optional[str] = None) -> List[dict]:
         by_character[card.character].append(card)
     favourites = [name for name, count in mine.most_common(FAVOURITES) if count]
     others = [name for name, _ in famous.most_common(FAMOUS) if name not in favourites]
+    known = {*favourites, *others}
+    rest = [card for card in cards if card.character not in known]
     moving = sorted(
         (c for c in cards if c.price_eur >= MOVE_FROM_EUR and abs(_trend(c)) >= MOVE_PERCENT), key=_trend
     )
@@ -84,11 +95,12 @@ def daily(db: Session, budget: float, day: Optional[str] = None) -> List[dict]:
     pick("rising", (c for c in reversed(moving) if _trend(c) > 0))
     pick("mine", rounds(favourites))
     pick("famous", rounds(others))
+    pick("more", rest)
 
     found = db.query(CatalogCard).options(joinedload(CatalogCard.set)).filter(CatalogCard.id.in_(list(shown)))
     details = {card["id"]: {**card, "yours": mine[card["character"]]} for card in with_ownership(db, found.all())}
     sections = [
         {"key": key, "cards": [details[card_id] for card_id, section in shown.items() if section == key]}
-        for key in ("mine", "famous", "falling", "rising")
+        for key in ("mine", "famous", "falling", "rising", "more")
     ]
     return [section for section in sections if section["cards"]]

@@ -304,16 +304,19 @@ export const fetchCrew = (key: string) =>
 /** `yours` : cartes de ce personnage que tu as déjà. */
 export type Idea = CatalogCard & { yours?: number };
 export interface IdeaSection {
-  key: "mine" | "famous" | "falling" | "rising";
+  key: "mine" | "famous" | "falling" | "rising" | "more";
   cards: Idea[];
 }
 export interface Ideas {
   sections: IdeaSection[];
   /** Dernière lecture des prix ; absent des copies plus anciennes. */
   prices_at?: string | null;
+  /** Toutes les cartes de ce prix ont été vues : le tirage recommence. */
+  restarted?: boolean;
 }
-export const fetchIdeas = (budget: string) =>
-  apiFetch<Ideas>(`/api/catalog/ideas?budget=${budget}`);
+/** De belles cartes entre deux prix, sans celles de `seen`. */
+export const fetchIdeas = (low: number, high: number | null, seen: string[]) =>
+  send<Ideas>("POST", "/api/catalog/ideas", { low, high, seen });
 /** Relit les prix Cardmarket ; rend le nombre de prix qui ont changé. */
 export const refreshPrices = () => send<{ changed: number; prices_at: string | null }>("POST", "/api/catalog/prices/refresh");
 export const characterUrl = (name: string) => `/personnages/fiche?nom=${encodeURIComponent(name)}`;
