@@ -5,7 +5,7 @@ from sqlalchemy import (
     Boolean, Column, DateTime, Enum, Float, ForeignKey, Integer, String, Text, JSON,
     UniqueConstraint,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import deferred, relationship
 
 from app.database import Base
 
@@ -142,6 +142,9 @@ class CatalogSet(Base):
     position = Column(Integer, nullable=False, default=0, index=True)  # ordre d'affichage
     count_total = Column(Integer, nullable=False, default=0)
     count_base = Column(Integer, nullable=False, default=0)            # sans les versions speciales
+    # Booster, display, deck... et leurs prix, voir collectors/cardmarket_files.py.
+    # Lu a la demande : chaque carte chargee amene son extension avec elle.
+    sealed = deferred(Column(JSON, nullable=True))
 
     cards = relationship("CatalogCard", back_populates="set")
 

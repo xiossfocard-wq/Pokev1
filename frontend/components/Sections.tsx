@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { CardSet } from "@/lib/collection";
 
 export interface Section { href: string; label: string }
 
@@ -16,6 +17,13 @@ export const CATALOG_SECTIONS: Section[] = [
   { href: "/equipages", label: "Équipages" },
   { href: "/idees", label: "Idées" },
 ];
+
+/** Une extension : ses cartes, puis le prix de ses boosters ou de son deck. */
+export const setSections = ({ id, family }: Pick<CardSet, "id" | "family">): Section[] | undefined =>
+  family === "promo" ? undefined : [
+    { href: `/series/${id}`, label: "Cartes" },
+    { href: `/series/${id}/scelle`, label: family === "deck" ? "Deck scellé" : "Boosters" },
+  ];
 
 /** Passe d'un écran à l'autre au sein d'un même onglet. Tient lieu de titre. */
 export default function Sections({ sections, label }: { sections: Section[]; label: string }) {

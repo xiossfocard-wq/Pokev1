@@ -12,13 +12,14 @@ l'extension ni la version en clair. On les retrouve ainsi :
   (normale, alternative, manga...). Une quarantaine de codes y echappent, que
   les prix trahissent : une version courante n'est jamais plus chere qu'une
   version rare. L'edition asiatique, cotee a part, confirme chaque correction.
+L'extension trouvee donne aussi ses produits scelles : booster, display, deck.
 """
 import logging
 import re
 from collections import Counter, defaultdict
 from itertools import combinations, permutations
 from statistics import median
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import requests
 
@@ -34,7 +35,7 @@ FILES = {
 }
 TIMEOUT = 60
 
-_ASIAN = re.compile(r"non-english|asia region|japanese", re.IGNORECASE)
+_ASIAN = re.compile(r" \((?:non-english|asia region|japanese)[^)]*\)", re.IGNORECASE)
 # En dessous, l'extension la plus proche n'est pas la bonne : mieux vaut pas
 # de prix qu'un prix d'une autre carte.
 MIN_COVERAGE = 0.5
@@ -53,6 +54,17 @@ _GAP = 1.3
 _FIXED = {
     "OP13-119_p1": 857343, "OP13-119_p2": 857346, "OP13-119_p3": 857347, "OP13-119_p4": 857344,
     "en-OP01-070_p1": 690897, "en-OP02-004_p1": 700475, "en-OP03-047_p1": 719379,
+}
+
+
+# Produits scelles suivis, d'apres leur nom sans la mention d'edition. Les
+# « packs » sont autre chose : bonus d'un deck, tournoi, avant-premiere.
+_SEALED = {
+    "booster": re.compile(r"(?<!Sleeved )(?<!Promotion )Booster$"),
+    "blister": re.compile(r"Sleeved Booster$"),
+    "display": re.compile(r"Booster Box$"),
+    "carton": re.compile(r"(?:Booster Box Case|\(\d+x Booster Box\))$"),
+    "deck": re.compile(r"^(?:Starter|Ultra|Ultimate) Deck"),
 }
 
 
@@ -169,10 +181,35 @@ def _pair(cards: List[dict], products: List[int], price) -> Dict[str, int]:
     return paired
 
 
-def match_products(cards: List[dict], files: dict) -> Dict[str, dict]:
+def _sealed_kind(name: str) -> Optional[str]:
+    name = _ASIAN.sub("", name)
+    if " Pack" in name:
+        return None
+    return next((kind for kind, pattern in _SEALED.items() if pattern.search(name)), None)
+
+
+def _sealed_products(files: dict, homes: Dict[int, Tuple[str, bool]]) -> Dict[str, List[dict]]:
+    """{extension: produits scelles}. `homes` : {extension Cardmarket: (la notre, asiatique)}."""
+    out = defaultdict(dict)
+    for product in sorted(files["sealed"], key=lambda p: p["idProduct"]):
+        kind = _sealed_kind(product["name"])
+        if kind and product["idExpansion"] in homes:
+            set_id, asian = homes[product["idExpansion"]]
+            row = files["prices"].get(product["idProduct"]) or {}
+            # Un seul par sorte : la premiere fiche creee est la bonne, les
+            # suivantes sont des variantes promotionnelles.
+            out[set_id].setdefault((kind, asian), {
+                "product_id": product["idProduct"], "kind": kind, "asian": asian,
+                "price_eur": market_price(row), "price_low_eur": row.get("low") or None,
+            })
+    return {set_id: list(found.values()) for set_id, found in out.items()}
+
+
+def match_products(cards: List[dict], files: dict) -> Tuple[Dict[str, dict], Dict[str, List[dict]]]:
     """
-    {carte: {"product_id", "asian_product_id"}}. `cards` : dictionnaires avec
-    id, set_id, code, rank et version.
+    Les fiches des cartes, {carte: {"product_id", "asian_product_id"}}, et les
+    produits scelles de chaque extension. `cards` : dictionnaires avec id,
+    set_id, code, rank et version.
     """
     expansions, asian = _expansions(files)
     price = lambda product_id: market_price(files["prices"].get(product_id))  # noqa: E731
@@ -185,13 +222,13 @@ def match_products(cards: List[dict], files: dict) -> Dict[str, dict]:
     regular = {s: codes for s, codes in by_set.items() if not s.startswith(("promo", "autres"))}
 
     out: Dict[str, dict] = defaultdict(dict)
-    used = set()
+    homes: Dict[int, Tuple[str, bool]] = {}
     for set_id, codes in regular.items():
         for key, pool in (("product_id", western_pool), ("asian_product_id", asian_pool)):
             expansion = _closest(set_id, codes, pool)
             if expansion is None:
                 continue
-            used.add(expansion)
+            homes[expansion] = (set_id, pool is asian_pool)
             for code, versions in codes.items():
                 for card_id, product in _pair(versions, pool[expansion].get(code, []), price).items():
                     out[card_id][key] = product
@@ -200,7 +237,7 @@ def match_products(cards: List[dict], files: dict) -> Dict[str, dict]:
     # On ne retient que les codes sans ambiguite.
     leftovers = defaultdict(list)
     for expansion, codes in western_pool.items():
-        if expansion not in used:
+        if expansion not in homes:
             for code, products in codes.items():
                 leftovers[code] += products
     for set_id, codes in by_set.items():
@@ -223,7 +260,7 @@ def match_products(cards: List[dict], files: dict) -> Dict[str, dict]:
         original = out.get(normal.get(card["code"]), {}).get("product_id")
         if card["set_id"].startswith("st") and card["version"] == "reedition" and original:
             out[card["id"]].setdefault("product_id", original)
-    return dict(out)
+    return dict(out), _sealed_products(files, homes)
 
 
 def _same_price(values: List[Optional[float]]) -> bool:

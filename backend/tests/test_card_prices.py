@@ -27,7 +27,7 @@ def prices_of(cards, products, sealed=()):
         "sealed": [{"idProduct": 1000 + n, "name": name, "idExpansion": e} for n, (e, name) in enumerate(sealed)],
         "prices": {i: {"idProduct": i, "trend": p, "avg7": p, "avg30": p} for i, _, _, p in products},
     }
-    matches = match_products(list(cards.values()), files)
+    matches, _ = match_products(list(cards.values()), files)
     return {i: price_values(m, files["prices"])["price_eur"] for i, m in matches.items()}
 
 

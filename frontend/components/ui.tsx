@@ -23,6 +23,20 @@ export function Button({
   );
 }
 
+/** Ouvre une boutique dans un autre onglet. */
+export function ShopLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line-strong bg-card px-3 text-[15px] font-bold text-ink hover:border-sea hover:text-sea"
+    >
+      {children} <Icon name="out" className="h-4 w-4 text-sea" />
+    </a>
+  );
+}
+
 export const inputClass =
   "h-11 w-full min-w-0 rounded-md border border-line-strong bg-card px-3 text-base text-ink placeholder:text-ink-soft focus:border-sea focus:outline-none focus:ring-1 focus:ring-sea";
 

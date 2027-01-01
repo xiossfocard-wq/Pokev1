@@ -14,7 +14,7 @@ import OfferRow from "./OfferRow";
 import SellPanel from "./SellPanel";
 import Icon from "./Icon";
 import { toast } from "./Toaster";
-import { Button, ErrorNote, Field, inputClass, Sheet } from "./ui";
+import { Button, ErrorNote, Field, inputClass, Sheet, ShopLink } from "./ui";
 
 const labelOf = (options: { value: string; label: string }[], value: string) =>
   options.find((o) => o.value === value)?.label ?? value;
@@ -329,18 +329,5 @@ export default function CardSheet({
         </section>
       </div>
     </Sheet>
-  );
-}
-
-function ShopLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line-strong bg-card px-3 text-[15px] font-bold text-ink hover:border-sea hover:text-sea"
-    >
-      {children} <Icon name="out" className="h-4 w-4 text-sea" />
-    </a>
   );
 }

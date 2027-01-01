@@ -30,7 +30,7 @@ CARDS_MAX_AGE = timedelta(hours=24)
 PRICES_MAX_AGE = timedelta(hours=12)
 # A augmenter quand les regles de lecture ou de rapprochement changent : le
 # prochain demarrage relit tout, au lieu de garder les anciens prix un jour.
-_RULES = 3
+_RULES = 4
 CARDS_KEY, PRICES_KEY = f"onepiece_cards_at_{_RULES}", f"onepiece_prices_at_{_RULES}"
 
 SEARCH_LIMIT = 60
@@ -146,7 +146,8 @@ def refresh_prices(db: Session, client=None) -> Optional[int]:
         dict(zip(columns, row))
         for row in db.query(*(getattr(CatalogCard, c) for c in columns))
     ]
-    matches = match_products(cards, files)
+    matches, sealed = match_products(cards, files)
+    _upsert(db, CatalogSet, [{"id": set_id, "sealed": found} for set_id, found in sealed.items()], ["sealed"])
     # Un prix absent aujourd'hui garde le dernier connu : une absence
     # passagere ne doit pas faire fondre la valeur de la collection.
     known = {

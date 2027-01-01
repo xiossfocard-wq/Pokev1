@@ -75,9 +75,26 @@ PRODUCTS = [
     (301, WEST_05, "OP05-119", 13.0), (302, WEST_05, "OP05-119", 300.0), (303, WEST_05, "OP05-119", 11000.0),
     (400, DECK_21, "ST21-001", 1.0),
 ]
+# (extension Cardmarket, nom, tendance, offre la moins chere) : pour le scelle,
+# Cardmarket ne publie pas de moyennes. Fiches 900, 901...
 SEALED = [
-    (WEST_09, "Emperors in the New World Booster"), (ASIA_09, "Emperors in the New World Booster (Non-English)"),
-    (WEST_05, "Awakening of the New Era Booster"), (DECK_21, "Starter Deck: Gear 5"),
+    (WEST_09, "Emperors in the New World Booster", 8.15, 6.0),
+    (WEST_09, "Emperors in the New World Booster Box", 338.19, 279.0),
+    (WEST_09, "Emperors in the New World Booster Box Case (12x Booster Box)", 5381.51, 3600.0),
+    (WEST_09, "Emperors in the New World Sleeved Booster", 29.72, 12.5),
+    (WEST_09, "Emperors in the New World Sleeved Booster Pack Case (24x Packs)", 408.85, 290.0),
+    (WEST_09, "Double Pack Set Vol.6", 380.0, 80.0),
+    (WEST_09, "Full Set - Emperors in the New World (OP09)", 900.0, 800.0),
+    (ASIA_09, "Emperors in the New World Booster (Non-English)", 3.81, 2.0),
+    (ASIA_09, "Emperors in the New World Booster Box (Asia Region Lega)", 85.57, None),
+    (WEST_05, "Awakening of the New Era Booster", 18.47, 15.0),
+    (WEST_05, "Awakening of the New Era Box Promotion Booster", 6.0, 5.0),
+    (WEST_05, "Awakening of the New Era (12x Booster Box)", None, 8699.99),
+    (WEST_05, "Awakening of the New Era Anniversary Booster", 25.0, 20.0),
+    (DECK_21, "Starter Deck: EX Gear 5", 42.34, 33.0),
+    (DECK_21, 'Starter Deck EX: ""Gear 5"" Bonus Pack Booster', 33.08, 35.0),
+    (DECK_21, 'Starter Deck EX: ""Gear 5"" Deck Pack', 27.01, 15.0),
+    (DECK_21, "Super PreRelease Starter Deck: EX Gear 5", 1739.63, 35.0),
 ]
 
 
@@ -86,12 +103,15 @@ def files():
         "price_guide": {"priceGuides": [
             {"idProduct": i, "low": p and p / 2, "trend": p, "avg7": p, "avg30": p, "avg1": p}
             for i, _, _, p in PRODUCTS
+        ] + [
+            {"idProduct": 900 + n, "low": low, "trend": trend, "avg7": None, "avg30": None, "avg1": None}
+            for n, (_, _, trend, low) in enumerate(SEALED)
         ]},
         "products_singles": {"products": [
             {"idProduct": i, "name": f"Carte ({code})", "idExpansion": e} for i, e, code, _ in PRODUCTS
         ]},
         "products_nonsingles": {"products": [
-            {"idProduct": 900 + n, "name": name, "idExpansion": e} for n, (e, name) in enumerate(SEALED)
+            {"idProduct": 900 + n, "name": name, "idExpansion": e} for n, (e, name, _, _) in enumerate(SEALED)
         ]},
     }
 

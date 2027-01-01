@@ -6,6 +6,7 @@ import CardGrid, { CardFilters, QuickButton, SORTS, type CardSort, type CardView
 import Icon from "@/components/Icon";
 import PageHeader from "@/components/PageHeader";
 import Route from "@/components/Route";
+import { setSections } from "@/components/Sections";
 import { toast } from "@/components/Toaster";
 import { Button, ErrorNote, Waking } from "@/components/ui";
 import { createBinder, fetchBinders, fetchSet } from "@/lib/collection";
@@ -48,6 +49,7 @@ export default function SetPage() {
     <>
       <PageHeader
         title={set?.code ?? set?.name ?? "Extension"}
+        sections={set ? setSections(set) : undefined}
         back={{ href: "/series", label: "Toutes les extensions" }}
         actions={<QuickButton quick={quick} disabled={!set} onClick={() => setQuick(!quick)} />}
       >
@@ -60,7 +62,9 @@ export default function SetPage() {
 
         {set && total > 0 && (
           <section className="space-y-2">
-            <h2 className="font-display text-xl leading-tight text-ink">{set.name}</h2>
+            <h2 className="font-display text-xl leading-tight text-ink">
+              {set.code && <span className="text-ink-soft">{set.code} </span>}{set.name}
+            </h2>
             <div className="tabular flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm text-ink-soft">
               <span>
                 <span className="text-2xl font-extrabold text-ink">{owned}</span> / {total} cartes

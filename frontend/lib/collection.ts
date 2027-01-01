@@ -71,10 +71,9 @@ export const cardRef = (card: Card) =>
 /** Adresse de l'image, réduite par app/cartes. */
 export const imageUrl = (image: string, large = false) => `/cartes/${large ? "l" : "s"}/${image}.webp`;
 
+export const cardmarketProduct = (id: number) => `https://www.cardmarket.com/fr/OnePiece/Products?idProduct=${id}`;
 export const cardmarketUrl = (card: Pick<Card, "product_id" | "code">) =>
-  card.product_id
-    ? `https://www.cardmarket.com/fr/OnePiece/Products?idProduct=${card.product_id}`
-    : cardmarketSearch(card.code);
+  card.product_id ? cardmarketProduct(card.product_id) : cardmarketSearch(card.code);
 export const cardmarketSearch = (text: string) =>
   `https://www.cardmarket.com/fr/OnePiece/Products/Search?searchString=${encodeURIComponent(text)}`;
 
@@ -82,11 +81,11 @@ export const cardmarketSearch = (text: string) =>
 const VERSION_WORDS: Partial<Record<Version, string>> = {
   alternative: "alternative", speciale: "sp", tresor: "treasure", wanted: "wanted", manga: "manga", manga_rouge: "manga",
 };
-/** Recherche déjà remplie sur Vinted, rayon des cartes à l'unité, les plus récentes d'abord. */
-export function vintedSearch(text: string, maxPrice?: number | null) {
+/** Recherche déjà remplie sur Vinted, les plus récentes d'abord. `single` : rayon des cartes à l'unité. */
+export function vintedSearch(text: string, maxPrice?: number | null, single = true) {
   const query = new URLSearchParams({ search_text: /one piece/i.test(text) ? text : `one piece ${text}`, order: "newest_first" });
   if (maxPrice) query.set("price_to", String(Math.ceil(maxPrice)));
-  return `https://www.vinted.fr/catalog/4875?${query}`;
+  return `https://www.vinted.fr/catalog${single ? "/4875" : ""}?${query}`;
 }
 export const vintedUrl = (card: Pick<Card, "code" | "version">, maxPrice?: number | null) =>
   vintedSearch([card.code, VERSION_WORDS[card.version]].filter(Boolean).join(" "), maxPrice);
@@ -271,8 +270,21 @@ export interface SetList {
   status: { sets: number; cards: number; cards_priced: number; prices_at: string | null };
   sets: CardSet[];
 }
+/** Un produit neuf de l'extension, tel que Cardmarket le vend. */
+export interface Sealed {
+  product_id: number;
+  kind: "booster" | "display" | "deck" | "blister" | "carton";
+  /** Édition d'Asie, cotée à part. */
+  asian: boolean;
+  /** Tendance, et offre la moins chère. */
+  price_eur: number | null;
+  price_low_eur: number | null;
+}
 export interface SetDetail extends Omit<CardSet, "owned_count" | "cover"> {
   cards: CatalogCard[];
+  /** Absents des copies plus anciennes. */
+  sealed?: Sealed[];
+  prices_at?: string | null;
 }
 export const fetchSets = () => apiFetch<SetList>("/api/catalog/sets");
 export const fetchSet = (id: string) =>

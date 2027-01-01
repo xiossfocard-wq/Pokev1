@@ -196,6 +196,8 @@ def get_set(set_id: str, db: Session = Depends(get_db)):
     return {
         **catalog.set_to_dict(card_set),
         "cards": collection.with_ownership(db, sorted(cards, key=catalog.in_set_order)),
+        "sealed": card_set.sealed or [],
+        "prices_at": catalog.prices_at(db),
     }
 
 

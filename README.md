@@ -10,7 +10,7 @@ aussi sur ordinateur.
 | Classeurs | Classeurs automatiques (belles cartes, un personnage, une couleur), extension complète avec les manquantes, ou classeur libre où l'on pose ses cartes. Chaque fiche de carte dit où elle se trouve : classeur, page, case |
 | Scanner | La caméra reconnaît une carte à la fois, ou une page de classeur entière. Les cartes lues s'ajoutent à la collection et se rangent à leur place dans le classeur |
 | Recherche | **Mes recherches** : par code (`OP05-119`), nom, couleur ou version (`luffy manga`, `zoro sp`), puis « Je la cherche » avec un prix maximum. **Vérifier** : colle ou partage une annonce Vinted, l'app dit si le prix est bon et quoi proposer. **Radar** : les annonces Vinted comparées au prix du marché, notées sur 100. Quand Vinted refuse le serveur (HTTP 403, le cas en production), l'écran devient une tournée des favoris : chaque carte ouvre Vinted sur ton appareil, recherche et prix déjà remplis |
-| Catalogue | Extensions, personnages et équipages avec l'avancement dans chacun, et des idées de belles cartes par fourchette de prix, avec un bouton « Actualiser » qui relit les prix et en montre d'autres. Sous chaque carte, la case « Je l'ai » la met dans la collection et le cœur en fait une favorite, donc une recherche. « Ajout rapide » enregistre un exemplaire par appui. Chaque appui est gardé sur l'appareil jusqu'à la confirmation du serveur (`lib/outbox.ts`) : fermer l'app ou perdre le réseau ne perd rien |
+| Catalogue | Extensions, personnages et équipages avec l'avancement dans chacun, et des idées de belles cartes par fourchette de prix, avec un bouton « Actualiser » qui relit les prix et en montre d'autres. Chaque extension a son onglet « Boosters », « Deck scellé » pour un deck : prix du booster et du display, liens Vinted et Cardmarket. Sous chaque carte, la case « Je l'ai » la met dans la collection et le cœur en fait une favorite, donc une recherche. « Ajout rapide » enregistre un exemplaire par appui. Chaque appui est gardé sur l'appareil jusqu'à la confirmation du serveur (`lib/outbox.ts`) : fermer l'app ou perdre le réseau ne perd rien |
 
 La collection, les classeurs et les pages déjà vues restent consultables sans
 réseau. Les modifications demandent une connexion.
@@ -56,9 +56,11 @@ catalogue (`frontend/lib/vision.ts`, `frontend/public/scan/empreintes.bin`).
 - **Prix** : les fichiers publics quotidiens de Cardmarket. Le prix affiché
   est la **tendance, toutes langues occidentales confondues**, pas un prix
   propre aux cartes françaises. « Valeur imposée » le remplace pour une carte
-  gradée ou dédicacée. Certaines promos n'ont pas de cote.
-- **Images** : celles du site officiel, avec leur mention « SAMPLE ». Le
-  frontend les réduit et les garde en cache (`frontend/app/cartes`).
+  gradée ou dédicacée. Certaines promos n'ont pas de cote. Les boosters,
+  displays et decks scellés viennent des mêmes fichiers, l'édition d'Asie à
+  part ; les promos n'en ont pas.
+- **Images** : celles du site officiel, avec leur mention « SAMPLE » pour les
+  cartes. Le frontend les réduit et les garde en cache (`frontend/app/cartes`).
 
 Tout se met à jour une fois par jour, sans clé. One Piece © Eiichiro Oda /
 Shueisha, Toei Animation, Bandai. Projet personnel, sans lien avec eux.
