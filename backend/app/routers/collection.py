@@ -5,7 +5,7 @@ from typing import List, Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, undefer
 
 from app.core.access import managed_by, require_access
 from app.database import get_db
@@ -177,11 +177,14 @@ def _written(body: dict) -> Response:
 def list_sets(db: Session = Depends(get_db)):
     owned = collection.owned_by_set(db)
     covers = catalog.set_covers(db)
-    rows = db.query(CatalogSet).order_by(CatalogSet.position, CatalogSet.id)
+    rows = db.query(CatalogSet).options(undefer(CatalogSet.profit)).order_by(CatalogSet.position, CatalogSet.id)
     return {
         "status": catalog.catalog_status(db),
         "sets": [
-            {**catalog.set_to_dict(row), "owned_count": owned.get(row.id, 0), "cover": covers.get(row.id)}
+            {
+                **catalog.set_to_dict(row), "owned_count": owned.get(row.id, 0), "cover": covers.get(row.id),
+                "profit": row.profit,
+            }
             for row in rows
         ],
     }
@@ -197,6 +200,7 @@ def get_set(set_id: str, db: Session = Depends(get_db)):
         **catalog.set_to_dict(card_set),
         "cards": collection.with_ownership(db, sorted(cards, key=catalog.in_set_order)),
         "sealed": card_set.sealed or [],
+        "profit": card_set.profit,
         "prices_at": catalog.prices_at(db),
     }
 

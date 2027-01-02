@@ -10,7 +10,7 @@ aussi sur ordinateur.
 | Classeurs | Classeurs automatiques (belles cartes, un personnage, une couleur), extension complète avec les manquantes, ou classeur libre où l'on pose ses cartes. Chaque fiche de carte dit où elle se trouve : classeur, page, case |
 | Scanner | La caméra reconnaît une carte à la fois, ou une page de classeur entière. Les cartes lues s'ajoutent à la collection et se rangent à leur place dans le classeur |
 | Recherche | **Mes recherches** : par code (`OP05-119`), nom, couleur ou version (`luffy manga`, `zoro sp`), puis « Je la cherche » avec un prix maximum. **Vérifier** : colle ou partage une annonce Vinted, l'app dit si le prix est bon et quoi proposer. **Radar** : les annonces Vinted comparées au prix du marché, notées sur 100. Quand Vinted refuse le serveur (HTTP 403, le cas en production), l'écran devient une tournée des favoris : chaque carte ouvre Vinted sur ton appareil, recherche et prix déjà remplis |
-| Catalogue | Extensions, personnages et équipages avec l'avancement dans chacun, et des idées de belles cartes par fourchette de prix, avec un bouton « Actualiser » qui relit les prix et en montre d'autres. Chaque extension a son onglet « Boosters », « Deck scellé » pour un deck : prix du booster et du display, liens Vinted et Cardmarket. Sous chaque carte, la case « Je l'ai » la met dans la collection et le cœur en fait une favorite, donc une recherche. « Ajout rapide » enregistre un exemplaire par appui. Chaque appui est gardé sur l'appareil jusqu'à la confirmation du serveur (`lib/outbox.ts`) : fermer l'app ou perdre le réseau ne perd rien |
+| Catalogue | Extensions, personnages et équipages avec l'avancement dans chacun, et des idées de belles cartes par fourchette de prix, avec un bouton « Actualiser » qui relit les prix et en montre d'autres. Chaque extension a son onglet « Boosters », « Deck scellé » pour un deck : prix du booster et du display, liens Vinted et Cardmarket, et un score de rentabilité sur 100 : « Rentable », « Cher mais rentable », « Accessible » ou « Pas rentable ». La liste des extensions le rappelle et se trie aussi de la plus rentable à la moins rentable. Sous chaque carte, la case « Je l'ai » la met dans la collection et le cœur en fait une favorite, donc une recherche. « Ajout rapide » enregistre un exemplaire par appui. Chaque appui est gardé sur l'appareil jusqu'à la confirmation du serveur (`lib/outbox.ts`) : fermer l'app ou perdre le réseau ne perd rien |
 
 La collection, les classeurs et les pages déjà vues restent consultables sans
 réseau. Les modifications demandent une connexion.
@@ -59,6 +59,16 @@ catalogue (`frontend/lib/vision.ts`, `frontend/public/scan/empreintes.bin`).
   gradée ou dédicacée. Certaines promos n'ont pas de cote. Les boosters,
   displays et decks scellés viennent des mêmes fichiers, l'édition d'Asie à
   part ; les promos n'en ont pas.
+- **Rentabilité** : une estimation de l'app (`app/services/profitability.py`),
+  la valeur moyenne des cartes d'un display ou d'un deck neuf pour 100 €
+  dépensés, sans les cartes à moins de 1 € et avant frais de vente. Bandai ne
+  publie pas ses taux de tirage : ceux-ci viennent de displays ouverts par des
+  joueurs ([optcgquotas](https://optcgquotas.com/quotas),
+  [FoilKraken](https://foilkraken.com/guides/one-piece-pull-rates),
+  [WorthRipping](https://worthripping.com/onepiece/op-18/),
+  [TCG Trading.Cards](https://tcgtrading.cards/one-piece-tcg/sets/prb02/box-ev)).
+  À revoir quand une nouvelle extension change de quotas ou qu'un nouveau deck
+  offre un booster.
 - **Images** : celles du site officiel, avec leur mention « SAMPLE » pour les
   cartes. Le frontend les réduit et les garde en cache (`frontend/app/cartes`).
 
@@ -108,7 +118,7 @@ frontend/  Next.js 14 (App Router) + Tailwind
 - `app/collectors/` : liste des cartes, fichiers Cardmarket, lecture de Vinted.
 - `app/matching/onepiece.py` : retrouve un code et une version dans un texte libre.
 - `app/services/` : catalogue, collection, import, classeurs, recherches,
-  idées, scanner, prix des annonces, variations de valeur.
+  idées, scanner, prix des annonces, variations de valeur, rentabilité.
 - `frontend/lib/vision.ts`, `scan.worker.ts` : lecture des cartes par la caméra.
 - `frontend/public/sw.js` : consultation sans réseau et réception des alertes.
 - `app/scoring/`, `app/vision/` : note des annonces ; l'analyse des photos est

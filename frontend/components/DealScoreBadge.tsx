@@ -1,6 +1,9 @@
 interface DealScoreBadgeProps {
   score: number | null;
   size?: number;
+  /** Ce que mesure le score, lu à voix haute. */
+  label?: string;
+  color?: string;
 }
 
 function scoreColor(score: number): string {
@@ -9,7 +12,7 @@ function scoreColor(score: number): string {
   return "#97261E";
 }
 
-export default function DealScoreBadge({ score, size = 56 }: DealScoreBadgeProps) {
+export default function DealScoreBadge({ score, size = 56, label = "Score de bonne affaire", color }: DealScoreBadgeProps) {
   if (score === null) {
     return (
       <div
@@ -25,10 +28,10 @@ export default function DealScoreBadge({ score, size = 56 }: DealScoreBadgeProps
   const radius = (size - 6) / 2;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - Math.min(Math.max(score, 0), 100) / 100);
-  const color = scoreColor(score);
+  const ink = color ?? scoreColor(score);
 
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={`Score de bonne affaire : ${Math.round(score)} sur 100`}>
+    <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={`${label} : ${Math.round(score)} sur 100`}>
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#DDCA9F" strokeWidth={4} />
         <circle
@@ -36,7 +39,7 @@ export default function DealScoreBadge({ score, size = 56 }: DealScoreBadgeProps
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke={color}
+          stroke={ink}
           strokeWidth={4}
           strokeDasharray={circumference}
           strokeDashoffset={offset}
@@ -44,7 +47,7 @@ export default function DealScoreBadge({ score, size = 56 }: DealScoreBadgeProps
           className="transition-[stroke-dashoffset] duration-500 ease-out"
         />
       </svg>
-      <div className="absolute inset-0 flex items-center justify-center text-sm font-extrabold" style={{ color }}>
+      <div className="absolute inset-0 flex items-center justify-center text-sm font-extrabold" style={{ color: ink }}>
         {Math.round(score)}
       </div>
     </div>

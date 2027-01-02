@@ -3,22 +3,29 @@
 import { useMemo, useState } from "react";
 import CoverRow, { rowsClass } from "@/components/CoverRow";
 import PageHeader from "@/components/PageHeader";
+import { payback, ProfitTag } from "@/components/Profit";
 import { CATALOG_SECTIONS } from "@/components/Sections";
-import { Chips, ErrorNote, SearchInput, Waking } from "@/components/ui";
+import { Chips, ErrorNote, SearchInput, SortButton, Waking } from "@/components/ui";
 import { fetchSets, type CardSet } from "@/lib/collection";
 import { fold } from "@/lib/format";
 import { useCached } from "@/lib/useCached";
 import { usePlace } from "@/lib/usePlace";
-import { useRemembered } from "@/lib/useRemembered";
+import { among, useRemembered } from "@/lib/useRemembered";
 
 const FAMILIES: Record<CardSet["family"], string> = {
   booster: "Boosters", extra: "Boosters extra et premium", deck: "Decks", promo: "Promos",
 };
 
+type Sort = "recent" | "profit";
+const SORTS: { value: Sort; label: string }[] = [
+  { value: "recent", label: "Plus récentes" }, { value: "profit", label: "Plus rentables" },
+];
+
 export default function SeriesPage() {
   const { data, error } = useCached("sets", fetchSets);
   const [query, setQuery] = useState("");
   const [view, setView] = useRemembered<"all" | "started">("sets.view", "all", (last) => ["all", "started"].includes(last));
+  const [sort, setSort] = useRemembered<Sort>("sets.sort", "recent", among(SORTS));
 
   const groups = useMemo(() => {
     const needle = fold(query);
@@ -29,10 +36,11 @@ export default function SeriesPage() {
       const family = FAMILIES[set.family];
       found.set(family, [...(found.get(family) ?? []), set]);
     }
+    if (sort === "profit") found.forEach((sets) => sets.sort((a, b) => payback(b.profit) - payback(a.profit)));
     return [...found];
-  }, [data, query, view]);
+  }, [data, query, view, sort]);
 
-  usePlace("sets", `${view}|${query}`, groups.length);
+  usePlace("sets", `${view}|${sort}|${query}`, groups.length);
 
   const building = data && data.status.cards === 0;
 
@@ -40,15 +48,18 @@ export default function SeriesPage() {
     <>
       <PageHeader title="Catalogue" sections={CATALOG_SECTIONS}>
         <SearchInput value={query} onChange={setQuery} placeholder="Nom ou code : OP09, ST21…" label="Chercher une extension" />
-        <Chips
-          label="Afficher"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "all", label: "Toutes" },
-            { value: "started", label: "Commencées" },
-          ]}
-        />
+        <div className="flex items-center justify-between gap-2">
+          <Chips
+            label="Afficher"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "all", label: "Toutes" },
+              { value: "started", label: "Commencées" },
+            ]}
+          />
+          <SortButton value={sort} options={SORTS} onChange={setSort} />
+        </div>
       </PageHeader>
 
       <main className="mx-auto max-w-6xl space-y-7 px-4 py-5">
@@ -70,8 +81,11 @@ export default function SeriesPage() {
                   cover={set.cover}
                   kicker={
                     <>
-                      <span className="font-bold text-bad">{set.code ?? "Promo"}</span>
-                      {set.language === "en" && <span className="text-ink-soft">En anglais</span>}
+                      <span className="truncate text-ink-soft">
+                        <span className="font-bold text-bad">{set.code ?? "Promo"}</span>
+                        {set.language === "en" && " En anglais"}
+                      </span>
+                      {set.profit && <ProfitTag profit={set.profit} />}
                     </>
                   }
                   name={set.name}

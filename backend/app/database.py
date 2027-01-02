@@ -49,7 +49,7 @@ _COLONNES_AJOUTEES = {
         ("manual_reviewed_at", "TIMESTAMP"),
     ],
     "op_wishlist_entries": [("alerted_price_eur", "DOUBLE PRECISION")],
-    "op_sets": [("sealed", "JSON")],
+    "op_sets": [("sealed", "JSON"), ("profit", "JSON")],
 }
 
 

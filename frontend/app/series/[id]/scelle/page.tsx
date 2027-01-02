@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import Icon from "@/components/Icon";
 import PageHeader from "@/components/PageHeader";
+import { ProfitPanel } from "@/components/Profit";
 import { setSections } from "@/components/Sections";
 import { ErrorNote, ShopLink, Waking } from "@/components/ui";
 import { cardmarketProduct, fetchSet, vintedSearch, type Sealed, type SetDetail } from "@/lib/collection";
@@ -17,7 +18,8 @@ const NAMES: Record<Sealed["kind"], string> = {
 const KINDS = Object.keys(NAMES);
 const MAIN = ["booster", "display", "deck"];
 
-/** Prix des boosters et displays d'une extension, ou de son deck, neufs. */
+/** Prix des boosters et displays d'une extension, ou de son deck, neufs, et
+ *  ce que rapporte leur achat. */
 export default function SealedPage() {
   const id = decodeURIComponent(useParams<{ id: string }>().id);
   const { data: set, error } = useCached(`set.${id}`, () => fetchSet(id));
@@ -48,6 +50,7 @@ export default function SealedPage() {
           <p className="py-10 text-center text-sm text-ink-soft">Cardmarket n&apos;a pas encore de prix pour cette extension.</p>
         )}
 
+        {set?.profit && <ProfitPanel profit={set.profit} />}
         {set && main.length > 0 && (
           <ul className="grid gap-3 sm:grid-cols-2">
             {main.map((product) => <Product key={product.product_id} product={product} set={set} />)}

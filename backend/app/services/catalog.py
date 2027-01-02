@@ -20,6 +20,7 @@ from app.collectors.cardmarket_files import CardmarketFiles, match_products, pri
 from app.collectors.onepiece_cards import COLORS, CardListClient, slugify
 from app.matching.onepiece import find_codes, find_set_code, find_version, plain
 from app.models import AppSettings, CatalogCard, CatalogSet
+from app.services import profitability
 
 logger = logging.getLogger(__name__)
 
@@ -174,6 +175,7 @@ def refresh_prices(db: Session, client=None) -> Optional[int]:
     ]
     if rematched:
         db.execute(update(CatalogCard), rematched)
+    _upsert(db, CatalogSet, profitability.all_sets(db), ["profit"])
     _mark_done(db, PRICES_KEY)
     db.commit()
     logger.info("Cardmarket : %d cartes cotees sur %d", len(rows), len(cards))

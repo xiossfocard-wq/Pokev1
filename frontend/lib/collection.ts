@@ -12,6 +12,24 @@ export interface CardSet {
   count_base: number;
   owned_count: number;
   cover: string | null;
+  /** Vide pour les promos et sans assez de prix ; absent des copies plus anciennes. */
+  profit?: Profit | null;
+}
+
+/** Ce que valent les cartes d'un display, ou d'un deck, neuf face à son prix. */
+export interface Profit {
+  /** Valeur des cartes pour 100 € dépensés, 100 au plus. */
+  score: number;
+  verdict: "rentable" | "cher_rentable" | "accessible" | "pas_rentable";
+  price_eur: number;
+  value_eur: number;
+  /** Display : la moitié rend moins. */
+  typical_eur?: number;
+  /** Display : combien sur cent remboursent leur prix. */
+  repaid_percent?: number;
+  /** Deck : le booster offert, « op11 », ou trois versions alternatives. */
+  gift?: string | null;
+  gift_eur?: number;
 }
 
 export type Version =
